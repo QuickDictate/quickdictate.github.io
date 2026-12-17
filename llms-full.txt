@@ -1,7 +1,7 @@
 # QuickDictate - full brief
 
 > A tiny Windows tray app that types your speech into any app. Use six bring-your-own-key
-> cloud providers or optional fully offline Cohere and Whisper models. No subscription,
+> cloud providers or optional fully offline Cohere, Whisper, and Parakeet models. No subscription,
 > no QuickDictate account.
 
 Home: https://quickdictate.lunarwerx.com/
@@ -10,7 +10,7 @@ Download: https://github.com/LunarWerxs/QuickDictate/releases/latest
 License: PolyForm Noncommercial 1.0.0 (free for noncommercial use; commercial use US$19.99 once or US$1.99/month per installation), https://github.com/LunarWerxs/QuickDictate/blob/main/LICENSE
 Pricing: https://quickdictate.lunarwerx.com/pricing.md
 Maker: LunarWerx Studios, https://lunarwerx.com/
-Last updated: 2026-08-23
+Last updated: 2026-12-17
 
 ## What it is
 
@@ -67,9 +67,9 @@ provider releases its RAM and VRAM.
   git, or copy it to a new machine
 - Streaming feedback from five cloud engines; clear "processing" feedback from Google Cloud
   and Local, which finish after the hotkey is released
-- v0.5.0 reliability work: bounded buffers, chunked long Google Cloud recordings, less idle
-  polling, and fixes for duplicate audio, emoji pasting, cold local results, and a
-  Save & Restart bug
+- v1.6.1 highlights: optional keyless Connections Dictation engine, signature-verified
+  updates and local-runtime re-checks, clipboard history protection for passwords, and
+  last-error visibility in Settings and the tray
 
 ## Install
 
@@ -139,7 +139,7 @@ Can I use multiple keys per provider? Yes, with automatic rotation and failover.
 - Windows only: no macOS, Linux, or mobile build
 - Cloud providers require your own paid or free-tier API key from that provider; costs
   (if any) are the provider's, not QuickDictate's
-- Local models require a one-time download of 591 MiB to 1.65 GiB and disk space to match
+- Local models require a one-time download of 524 MiB to 1.65 GiB and disk space to match
 - No built-in cloud sync of settings across machines: settings.json is a local file you
   copy or back up yourself
 
