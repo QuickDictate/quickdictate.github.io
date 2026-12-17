@@ -67,6 +67,9 @@ provider releases its RAM and VRAM.
   git, or copy it to a new machine
 - Streaming feedback from five cloud engines; clear "processing" feedback from Google Cloud
   and Local, which finish after the hotkey is released
+- v1.7.1 highlights: click anywhere in a hotkey field to record immediately, signed release
+  manifest updates, Check for problems diagnostics, What's new cards, Send feedback box,
+  built-in uninstaller, instant hotkey save, and self-serve licence PC transfers
 - v1.6.1 highlights: optional keyless Connections Dictation engine, signature-verified
   updates and local-runtime re-checks, clipboard history protection for passwords, and
   last-error visibility in Settings and the tray
