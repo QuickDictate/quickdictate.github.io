@@ -6,6 +6,10 @@
 <title>QuickDictate: Cloud or offline speech-to-text for Windows</title>
 <meta name="description" content="A Windows tray app for speech-to-text: six bring-your-own-key cloud providers or three offline models. Free for personal use, no subscription or account.">
 <link rel="icon" href="assets/icon-64.png" type="image/png">
+<meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1">
+<meta name="author" content="LunarWerx">
+<link rel="sitemap" type="application/xml" href="/sitemap.xml">
+<link rel="alternate" type="text/markdown" href="https://quickdictate.lunarwerx.com/index.md">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="QuickDictate">
 <link rel="canonical" href="https://quickdictate.lunarwerx.com/">
@@ -656,6 +660,17 @@
   .faq-item>summary:hover{color:var(--coral)}
   .faq-item>summary:focus-visible{outline:2px solid var(--coral);outline-offset:-2px;border-radius:10px}
   .faq-a{padding:0 16px 15px;margin:0;color:var(--muted);line-height:1.6;max-width:72ch}
+  .studio-note{margin:28px 0 0;padding:18px 22px;background:var(--surface);border:1px solid var(--border);border-left:3px solid var(--coral);border-radius:14px;color:var(--muted);font-size:.96rem;line-height:1.55;max-width:72ch}
+  .studio-note cite{display:block;margin-top:8px;font-style:normal;font-size:.84rem;color:var(--faint)}
+  .cmp-wrap{margin-top:26px;background:var(--surface);border:1px solid var(--border);border-radius:14px;overflow-x:auto}
+  .cmp-table{width:100%;border-collapse:collapse;font-size:.92rem;min-width:640px;text-align:left}
+  .cmp-table th,.cmp-table td{padding:13px 16px;border-bottom:1px solid var(--border);vertical-align:top}
+  .cmp-table thead th{font-family:var(--font-mono);font-size:.76rem;text-transform:uppercase;letter-spacing:.08em;color:var(--faint);background:var(--surface-2)}
+  .cmp-table tbody tr:last-child th,.cmp-table tbody tr:last-child td{border-bottom:0}
+  .cmp-table tbody th{font-weight:700;color:var(--ink)}
+  .cmp-table tbody td{color:var(--muted)}
+  .cmp-table tbody tr:first-child{background:rgba(46,125,246,0.08)}
+  .cmp-table tbody tr:first-child th{color:var(--azure)}
 </style>
 <style>
 /* Back to the parent studio: a bare arrow at the top left of the page.
@@ -738,15 +753,22 @@ a.lw-parent:hover .lw-tip,a.lw-parent:focus-visible .lw-tip{opacity:1;visibility
   "@graph": [
     {
       "@type": "SoftwareApplication",
-      "sameAs": ["https://github.com/LunarWerxs/QuickDictate"],
+      "sameAs": [
+        "https://github.com/LunarWerxs/QuickDictate",
+        "https://github.com/QuickDictate",
+        "https://github.com/LunarWerxs",
+        "https://lunarwerx.com/"
+      ],
       "@id": "https://quickdictate.lunarwerx.com/#app",
       "name": "QuickDictate",
       "description": "A tiny Windows tray app for speech-to-text. Six bring-your-own-key cloud providers or three offline models. Free for personal use with no subscription or account.",
       "applicationCategory": "UtilitiesApplication",
       "operatingSystem": "Windows 10/11 x64",
       "softwareVersion": "1.8.0",
+      "dateModified": "2026-12-19",
       "url": "https://quickdictate.lunarwerx.com/",
       "downloadUrl": "https://github.com/LunarWerxs/QuickDictate/releases/latest/download/quickdictate.exe",
+      "softwareHelp": "https://github.com/LunarWerxs/QuickDictate",
       "image": "https://quickdictate.lunarwerx.com/assets/og-image.png",
       "featureList": [
         "Cloud or fully local",
@@ -763,7 +785,8 @@ a.lw-parent:hover .lw-tip,a.lw-parent:focus-visible .lw-tip{opacity:1;visibility
       "offers": {
         "@type": "Offer",
         "price": "0",
-        "priceCurrency": "USD"
+        "priceCurrency": "USD",
+        "availability": "https://schema.org/InStock"
       },
       "author": { "@id": "https://lunarwerx.com/#org" },
       "publisher": { "@id": "https://lunarwerx.com/#org" }
@@ -781,6 +804,7 @@ a.lw-parent:hover .lw-tip,a.lw-parent:focus-visible .lw-tip{opacity:1;visibility
       "@type": "WebSite",
       "@id": "https://quickdictate.lunarwerx.com/#site",
       "name": "QuickDictate",
+      "dateModified": "2026-12-19",
       "url": "https://quickdictate.lunarwerx.com/",
       "publisher": { "@id": "https://lunarwerx.com/#org" }
     },
@@ -892,7 +916,7 @@ a.lw-parent:hover .lw-tip,a.lw-parent:focus-visible .lw-tip{opacity:1;visibility
       <div>
         <p class="eyebrow">quickdictate · <span class="js-app-version">v1.8.0</span> · windows 10/11 x64</p>
         <h1 id="hero-heading">Press a key, talk, and your words land <span class="accent">wherever your cursor already is.</span></h1>
-        <p class="hero-sub" id="about">Hold a hotkey and dictate into any Windows app. Use six cloud providers or run 100% offline.</p>
+        <p class="hero-sub" id="about">QuickDictate is a Windows 10/11 tray app for voice dictation: hold a hotkey, speak, and type into any focused app using six cloud providers or three offline models.</p>
         <div class="hero-actions">
           <a class="btn btn-primary" data-dl="win-x64" href="https://github.com/LunarWerxs/QuickDictate/releases/latest/download/quickdictate.exe" download aria-label="Download QuickDictate for Windows 10 and 11, 64-bit">
             <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 5.07 10.34 4.06v7.18H3zM10.34 12.41v7.2L3 18.6v-6.19zM11.49 3.9 21 2.5v8.74h-9.51zM21 12.41v8.74l-9.51-1.36v-7.38z"/></svg>
@@ -1190,6 +1214,9 @@ a.lw-parent:hover .lw-tip,a.lw-parent:focus-visible .lw-tip{opacity:1;visibility
           </div>
         </div>
       </div>
+      <article aria-label="LunarWerx studio note">
+        <blockquote class="studio-note">"QuickDictate puts six bring-your-own-key cloud providers and three offline local models behind one global hotkey, so your voice types into any Windows app without a subscription or account."<cite>- Michael Griswold, LunarWerx</cite></blockquote>
+      </article>
     </div>
   </section>
 
@@ -1221,6 +1248,57 @@ a.lw-parent:hover .lw-tip,a.lw-parent:focus-visible .lw-tip{opacity:1;visibility
           <h3>Wispr Flow</h3>
           <p>Freemium: 2,000 free desktop words a week, then a paid Flow Pro subscription. QuickDictate has no cap, and personal use has no subscription.</p>
         </div>
+      </div>
+
+      <div class="cmp-wrap" tabindex="0" role="region" aria-label="QuickDictate feature comparison table">
+        <table class="cmp-table">
+          <thead>
+            <tr>
+              <th scope="col">Tool</th>
+              <th scope="col">Cloud BYOK engines</th>
+              <th scope="col">Local offline models</th>
+              <th scope="col">Key stacking &amp; per-app profiles</th>
+              <th scope="col">Pricing</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th scope="row">QuickDictate</th>
+              <td>6 providers (ElevenLabs, Deepgram, OpenAI, AssemblyAI, DashScope, Google)</td>
+              <td>3 models (Cohere, Whisper, Parakeet)</td>
+              <td>Yes</td>
+              <td>Free personal; work US$19.99 once or US$1.99/mo</td>
+            </tr>
+            <tr>
+              <th scope="row">Windows Voice Access</th>
+              <td>No (Windows speech only)</td>
+              <td>Windows speech only</td>
+              <td>No</td>
+              <td>Free in Windows 11</td>
+            </tr>
+            <tr>
+              <th scope="row">Talon Voice</th>
+              <td>No</td>
+              <td>Built-in command engine</td>
+              <td>No cloud key stacking</td>
+              <td>Free, donation-supported</td>
+            </tr>
+            <tr>
+              <th scope="row">Dragon Professional</th>
+              <td>No</td>
+              <td>Proprietary Windows engine</td>
+              <td>No cloud BYOK</td>
+              <td>Paid license (pricing on request)</td>
+            </tr>
+            <tr>
+              <th scope="row">Wispr Flow</th>
+              <td>No (hosted service)</td>
+              <td>No</td>
+              <td>Managed subscription</td>
+              <td>2,000 free words/week, then Flow Pro</td>
+            </tr>
+          </tbody>
+        </table>
       </div>
     </div>
   </section>
@@ -1318,7 +1396,7 @@ a.lw-parent:hover .lw-tip,a.lw-parent:focus-visible .lw-tip{opacity:1;visibility
       <li><a href="https://rolodexter.lunarwerx.com">RoloDexter</a></li>
       <li><a href="https://normwind.lunarwerx.com">NormWind</a></li>
     </ul>
-    <p class="footer-meta">Free for personal and qualified non-profit use. Not affiliated with any provider listed above. · Last updated: 2026-11-11</p>
+    <p class="footer-meta">Free for personal and qualified non-profit use. Not affiliated with any provider listed above. · Last updated: <time datetime="2026-12-19">2026-12-19</time></p>
   </div>
 </footer>
 
