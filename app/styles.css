@@ -143,6 +143,11 @@ button, input, select, textarea {
   background: var(--card);
 }
 
+body.is-embed {
+  overflow: hidden;
+  min-height: 100vh;
+}
+
 body.is-embed .topbar {
   display: none;
 }
@@ -151,18 +156,23 @@ body.is-embed .embed-bar {
   display: flex;
 }
 
+body.is-embed .embed-expand {
+  display: none;
+}
+
 body.is-embed .stage {
-  padding: 12px 16px 16px;
-  gap: 14px;
+  padding: 10px 14px 12px;
+  gap: 10px;
   justify-content: flex-start;
 }
 
 body.is-embed .hero-dock {
-  gap: 8px;
+  gap: 6px;
 }
 
 body.is-embed .output-area {
-  min-height: 150px;
+  min-height: 120px;
+  max-height: 160px;
 }
 
 .topbar-actions {
