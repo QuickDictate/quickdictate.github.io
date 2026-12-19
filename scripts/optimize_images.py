@@ -29,7 +29,9 @@ JOBS: list[tuple[str, str, int | None, int | None]] = [
     ("assets/icon-256.png", "assets/icon-64.png", 64, 64),
     # App screenshots: kept at their own pixel size, re-encoded only.
     ("assets/settings.png", "assets/settings.webp", None, None),
+    ("assets/dictation.png", "assets/dictation.webp", None, None),
     ("assets/text-replacements.png", "assets/text-replacements.webp", None, None),
+    ("assets/system.png", "assets/system.webp", None, None),
     # Footer LunarWerx logo, shown 22 CSS px tall.
     ("assets/lw_logo_white.png", "assets/lw_logo_white.webp", None, 66),
     # Footer GitHub mark, shown at 17x17 CSS px.

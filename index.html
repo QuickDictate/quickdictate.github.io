@@ -297,14 +297,6 @@
     background: var(--surface-2);
     border-bottom: 1px solid var(--border);
   }
-  .term-expand {
-    font-family: var(--font-mono);
-    font-size: 0.74rem;
-    color: var(--muted);
-    text-decoration: none;
-    white-space: nowrap;
-  }
-  .term-expand:hover { color: var(--ink); }
   .hero-live-frame {
     width: 100%;
     height: 390px;
@@ -876,7 +868,6 @@ a.lw-parent:hover .lw-tip,a.lw-parent:focus-visible .lw-tip{opacity:1;visibility
     <ul class="nav-links">
       <li><a href="#features">Features</a></li>
       <li><a href="#privacy">Privacy</a></li>
-      <li><a href="/app/">Try live</a></li>
       <li><a href="https://github.com/LunarWerxs/QuickDictate">GitHub</a></li>
     </ul>
     <a class="nav-cta" data-dl="win-x64" href="https://github.com/LunarWerxs/QuickDictate/releases/latest/download/quickdictate.exe" download><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 5.07 10.34 4.06v7.18H3zM10.34 12.41v7.2L3 18.6v-6.19zM11.49 3.9 21 2.5v8.74h-9.51zM21 12.41v8.74l-9.51-1.36v-7.38z"/></svg>Download</a>
@@ -913,7 +904,6 @@ a.lw-parent:hover .lw-tip,a.lw-parent:focus-visible .lw-tip{opacity:1;visibility
         <div class="term-bar">
           <span class="term-dot r"></span><span class="term-dot y"></span><span class="term-dot g"></span>
           <span class="term-title">Try QuickDictate live</span>
-          <a class="term-expand" href="/app/">Full screen &#8599;</a>
         </div>
         <iframe class="hero-live-frame" src="./app/?embed=1" title="Try QuickDictate live in your browser" allow="microphone; clipboard-write" loading="eager"></iframe>
       </div>
@@ -952,6 +942,65 @@ a.lw-parent:hover .lw-tip,a.lw-parent:focus-visible .lw-tip{opacity:1;visibility
       <div class="provider-note">
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none"><path d="M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11Z" stroke="currentColor" stroke-width="1.6"/></svg>
         <p><b>Stays light over long sessions,</b> with bounded buffers and less idle polling.</p>
+      </div>
+    </div>
+  </section>
+
+  <hr class="divider">
+
+  <!-- ============ SCREENSHOTS ============ -->
+  <section class="section" aria-labelledby="shots-heading">
+    <div class="container">
+      <div class="section-head">
+        <p class="eyebrow">// inside settings</p>
+        <h2 id="shots-heading">Everything's in one window.</h2>
+        <p>Pick cloud or Local, manage keys and models, tune your hotkeys, and edit text replacements without leaving one window.</p>
+      </div>
+
+      <div class="shots">
+        <div class="shot-window">
+          <div class="shot-bar">
+            <span class="term-dot r"></span><span class="term-dot y"></span><span class="term-dot g"></span>
+            <span class="shot-title">Settings: Application</span>
+          </div>
+          <div class="shot-body">
+            <a href="assets/settings.webp" class="shot-zoom-open"><img src="assets/settings.webp" loading="lazy" decoding="async" alt="QuickDictate Settings Application tab showing the speech-to-text provider picker, key manager, and everyday toggles" width="760" height="600"></a>
+          </div>
+          <p class="shot-caption">Providers, keys, and everyday toggles in one clean view.</p>
+        </div>
+
+        <div class="shot-window">
+          <div class="shot-bar">
+            <span class="term-dot r"></span><span class="term-dot y"></span><span class="term-dot g"></span>
+            <span class="shot-title">Settings: Dictation</span>
+          </div>
+          <div class="shot-body">
+            <a href="assets/dictation.webp" class="shot-zoom-open"><img src="assets/dictation.webp" loading="lazy" decoding="async" alt="QuickDictate Settings Dictation tab showing language, toggle and hold hotkeys, audio ducking, and formatting options" width="760" height="600"></a>
+          </div>
+          <p class="shot-caption">Language, hotkeys, and formatting without hunting through menus.</p>
+        </div>
+
+        <div class="shot-window">
+          <div class="shot-bar">
+            <span class="term-dot r"></span><span class="term-dot y"></span><span class="term-dot g"></span>
+            <span class="shot-title">Settings: Replacements</span>
+          </div>
+          <div class="shot-body">
+            <a href="assets/text-replacements.webp" class="shot-zoom-open"><img src="assets/text-replacements.webp" loading="lazy" decoding="async" alt="QuickDictate text-replacements editor showing a table of misheard phrases mapped to corrected text" width="760" height="600"></a>
+          </div>
+          <p class="shot-caption">Teach it your custom terms and fixes once.</p>
+        </div>
+
+        <div class="shot-window">
+          <div class="shot-bar">
+            <span class="term-dot r"></span><span class="term-dot y"></span><span class="term-dot g"></span>
+            <span class="shot-title">Settings: System</span>
+          </div>
+          <div class="shot-body">
+            <a href="assets/system.webp" class="shot-zoom-open"><img src="assets/system.webp" loading="lazy" decoding="async" alt="QuickDictate Settings System tab showing diagnostics, privacy switches, and MCP AI tool setup with Advanced enabled" width="760" height="600"></a>
+          </div>
+          <p class="shot-caption">Built-in diagnostics, feedback, and privacy switches.</p>
+        </div>
       </div>
     </div>
   </section>
@@ -1082,43 +1131,6 @@ a.lw-parent:hover .lw-tip,a.lw-parent:focus-visible .lw-tip{opacity:1;visibility
       <div class="provider-note">
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none"><path d="M4 7h16M4 12h16M4 17h10" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
         <p><b>Stack a few keys for one cloud provider</b> and QuickDictate spreads requests across them, routing around any that go down.</p>
-      </div>
-    </div>
-  </section>
-
-  <hr class="divider">
-
-  <!-- ============ SCREENSHOTS ============ -->
-  <section class="section" aria-labelledby="shots-heading">
-    <div class="container">
-      <div class="section-head">
-        <p class="eyebrow">// inside settings</p>
-        <h2 id="shots-heading">Everything's in one window.</h2>
-        <p>Pick cloud or Local, manage keys and models, tune your hotkeys, and edit text replacements without leaving one window.</p>
-      </div>
-
-      <div class="shots">
-        <div class="shot-window">
-          <div class="shot-bar">
-            <span class="term-dot r"></span><span class="term-dot y"></span><span class="term-dot g"></span>
-            <span class="shot-title">Settings: Providers</span>
-          </div>
-          <div class="shot-body">
-            <a href="assets/settings.webp" class="shot-zoom-open"><img src="assets/settings.webp" loading="lazy" decoding="async" alt="QuickDictate Settings window showing the speech-to-text provider picker, API key manager, and hotkey toggles" width="760" height="600"></a>
-          </div>
-          <p class="shot-caption">Providers, keys, hotkeys, and the everyday toggles on one screen.</p>
-        </div>
-
-        <div class="shot-window">
-          <div class="shot-bar">
-            <span class="term-dot r"></span><span class="term-dot y"></span><span class="term-dot g"></span>
-            <span class="shot-title">Settings: Replacements</span>
-          </div>
-          <div class="shot-body">
-            <a href="assets/text-replacements.webp" class="shot-zoom-open"><img src="assets/text-replacements.webp" loading="lazy" decoding="async" alt="QuickDictate text-replacements editor showing a table of misheard phrases mapped to corrected text" width="760" height="600"></a>
-          </div>
-          <p class="shot-caption">The replacement table. Teach it your words once and forget about it.</p>
-        </div>
       </div>
     </div>
   </section>
