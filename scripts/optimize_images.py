@@ -29,6 +29,8 @@ JOBS: list[tuple[str, str, int | None, int | None]] = [
     ("assets/icon-256.png", "assets/icon-64.png", 64, 64),
     # App screenshots: kept at their own pixel size, re-encoded only.
     ("assets/settings.png", "assets/settings.webp", None, None),
+    ("assets/local-models.png", "assets/local-models.webp", None, None),
+    ("assets/keys.png", "assets/keys.webp", None, None),
     ("assets/dictation.png", "assets/dictation.webp", None, None),
     ("assets/text-replacements.png", "assets/text-replacements.webp", None, None),
     ("assets/system.png", "assets/system.webp", None, None),
