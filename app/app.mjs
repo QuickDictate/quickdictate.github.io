@@ -1242,6 +1242,7 @@ async function init() {
 
   // Modal open/close & nav
   $('settings-open-btn').addEventListener('click', openSettings);
+  $('embed-settings-btn')?.addEventListener('click', openSettings);
   $('settings-close-btn').addEventListener('click', closeSettings);
   $('settings-done-btn').addEventListener('click', closeSettings);
   $('settings-backdrop').addEventListener('click', (e) => {
