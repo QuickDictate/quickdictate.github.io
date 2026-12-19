@@ -10,7 +10,7 @@ Download: https://github.com/LunarWerxs/QuickDictate/releases/latest
 License: Proprietary License (LunarWerx LLC, All Rights Reserved; free for personal and qualified non-profit use; commercial use US$19.99 once or US$1.99/month per installation), https://github.com/LunarWerxs/QuickDictate/blob/main/LICENSE
 Pricing: https://quickdictate.lunarwerx.com/pricing.md
 Maker: LunarWerx Studios, https://lunarwerx.com/
-Last updated: 2026-12-17
+Last updated: 2026-12-19
 
 ## What it is
 
@@ -67,6 +67,9 @@ provider releases its RAM and VRAM.
   git, or copy it to a new machine
 - Streaming feedback from five cloud engines; clear "processing" feedback from Google Cloud
   and Local, which finish after the hotkey is released
+- v1.8.0 highlights: Basic and Advanced Settings toggle, dedicated Data & Sync and System tabs,
+  event-driven audio wakeups, AVX2 48 kHz resampling, instant API key failover, faster offline
+  model loading, and in-place log trimming
 - v1.7.1 highlights: click anywhere in a hotkey field to record immediately, signed release
   manifest updates, Check for problems diagnostics, What's new cards, Send feedback box,
   built-in uninstaller, instant hotkey save, and self-serve licence PC transfers
