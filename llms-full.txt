@@ -7,7 +7,7 @@
 Home: https://quickdictate.lunarwerx.com/
 GitHub (releases and issues): https://github.com/LunarWerxs/QuickDictate
 Download: https://github.com/LunarWerxs/QuickDictate/releases/latest
-License: PolyForm Noncommercial 1.0.0 (free for noncommercial use; commercial use US$19.99 once or US$1.99/month per installation), https://github.com/LunarWerxs/QuickDictate/blob/main/LICENSE
+License: Proprietary License (LunarWerx LLC, All Rights Reserved; free for personal and qualified non-profit use; commercial use US$19.99 once or US$1.99/month per installation), https://github.com/LunarWerxs/QuickDictate/blob/main/LICENSE
 Pricing: https://quickdictate.lunarwerx.com/pricing.md
 Maker: LunarWerx Studios, https://lunarwerx.com/
 Last updated: 2026-12-17
@@ -85,8 +85,8 @@ provider releases its RAM and VRAM.
 
 ## Pricing
 
-QuickDictate is free for personal and any other noncommercial use under the PolyForm
-Noncommercial License 1.0.0; commercial use needs a license
+QuickDictate is free for personal and qualified non-profit use under the Proprietary
+License; commercial, business, and government use needs a license
 from LunarWerx Studios, US$19.99 once or US$1.99 a month per installation (releases through v0.8.0 were MIT). No subscription, no
 QuickDictate account, no paid tier. Local mode costs nothing beyond the one-time model
 download. Cloud providers are bring-your-own-key: whatever ElevenLabs, Deepgram, OpenAI,
@@ -119,7 +119,7 @@ verified.
 
 ## FAQ
 
-Is QuickDictate free? Yes for personal and other noncommercial use (PolyForm Noncommercial), no subscription, no account; commercial use is US$19.99 once or US$1.99 a month per installation.
+Is QuickDictate free? Yes for personal and qualified non-profit use (Proprietary License), no subscription, no account; commercial use is US$19.99 once or US$1.99 a month per installation.
 
 Does QuickDictate work offline? Yes, via Local mode with the Cohere, Whisper or Parakeet model.
 

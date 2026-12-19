@@ -19,7 +19,7 @@ The link-preview card (`assets/og-image.png`) comes from `tools/og-card.html`; t
 regen command is in that file's comment.
 
 This site's own code is MIT licensed (see [LICENSE](LICENSE) and [CHANGELOG.md](CHANGELOG.md)).
-The app it describes is PolyForm Noncommercial 1.0.0 as of v0.9.0; see the
+The app it describes is proprietary software (All Rights Reserved) as of v0.9.0; see the
 [app's LICENSE](https://github.com/LunarWerxs/QuickDictate/blob/main/LICENSE).
 
 ## Checks

@@ -1,7 +1,7 @@
 # QuickDictate - Pricing
 
-**QuickDictate is free for personal and any other noncommercial use (PolyForm
-Noncommercial License 1.0.0).** There is no subscription, no paid tier,
+**QuickDictate is free for personal and qualified non-profit use (Proprietary
+License).** There is no subscription, no paid tier,
 no QuickDictate account, and no purchase required to use any feature of the app itself.
 Commercial use needs a license from LunarWerx Studios, one per installation; see
 "Commercial / business use" below.
@@ -32,7 +32,7 @@ your Connections account (LunarWerx's own service).
 
 | Component | Cost from QuickDictate | Who actually bills you |
 |---|---|---|
-| The QuickDictate app | $0 for noncommercial use (PolyForm Noncommercial license); commercial US$19.99 once or US$1.99/month per installation | nobody for noncommercial use; LunarWerx Studios for a commercial license |
+| The QuickDictate app | $0 for personal and qualified non-profit use (Proprietary License); commercial US$19.99 once or US$1.99/month per installation | nobody for personal/non-profit use; LunarWerx LLC for a commercial license |
 | Local mode: Cohere Transcribe Q5 (1.65 GiB) | $0 | nobody, runs on your PC, no key, no account |
 | Local mode: Whisper Large v3 Turbo Q5 (591 MiB) | $0 | nobody, runs on your PC, no key, no account |
 | Local mode: Parakeet TDT v3 Q5 (524 MiB) | $0 | nobody, runs on your PC, no key, no account |
@@ -50,7 +50,7 @@ QuickDictate does not set, cap, or mark those up.
 
 ## License
 
-PolyForm Noncommercial 1.0.0, starting with v0.9.0 (releases through v0.8.0 were MIT, and
+Proprietary License (LunarWerx LLC, All Rights Reserved), starting with v0.9.0 (releases through v0.8.0 were MIT, and
 that grant stays in effect for those copies). Full text:
 https://github.com/LunarWerxs/QuickDictate/blob/main/LICENSE
 
