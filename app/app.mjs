@@ -2,94 +2,219 @@ import { loadQuickDictateEngine, SpanCount, SpanMark, pcm16ChunksToWav } from '.
 
 const $ = (id) => document.getElementById(id);
 
+const HISTORY_KEY = 'qd_browser_history_v1';
+const SETTINGS_KEY = 'qd_browser_settings_v1';
+const MAX_HISTORY = 50;
+
+const TAB_META = {
+  application: {
+    title: 'Application',
+    sub: 'Speech engine, local model status, and optional AI cleanup.',
+  },
+  dictation: {
+    title: 'Dictation',
+    sub: 'Language, spacing, punctuation, and voice commands.',
+  },
+  vocabulary: {
+    title: 'Vocabulary',
+    sub: 'Fix terms and product names automatically after transcription.',
+  },
+  history: {
+    title: 'History',
+    sub: 'Past dictations saved locally in this browser.',
+  },
+};
+
 const state = {
   engine: null,
   epoch: 0,
   recording: false,
-  mode: 'browser-stt',
-  history: [], // array of committed { raw, processed, endsMid }
+  busy: false,
+  activeEngineMode: null, // engine actually running for current session
+  // Committed chunks in the current scratchpad
+  chunks: [], // { raw, processed, endsMid }
   lastEndsMid: false,
-  // AudioWorklet capture state
+  // Vocabulary rows: array of { from, to }
+  vocab: [],
+  defaultVocab: [],
+  // Persisted history entries: { id, text, engine, ts }
+  history: [],
+  // AudioWorklet PCM capture
   audioCtx: null,
   mediaStream: null,
   workletNode: null,
   pcmChunks: [],
   pcmBytes: 0,
-  // WebSocket (Deepgram BYOK)
+  // Deepgram WebSocket
   ws: null,
   // Browser SpeechRecognition
   recognition: null,
+  // Offline Whisper worker
+  whisperWorker: null,
+  whisperState: 'idle', // 'idle' | 'loading' | 'ready' | 'error'
+  whisperDevice: null,
+  whisperProgress: 0,
+  whisperSeq: 0,
+  whisperPending: new Map(),
+  // Spacebar hold tracking
+  spaceHeld: false,
+  spaceStartedSession: false,
+  // Focus return for modal
+  lastFocused: null,
 };
 
-function setStatus(msg, kind = 'idle') {
+function loadSavedSettings() {
+  try {
+    const raw = localStorage.getItem(SETTINGS_KEY);
+    return raw ? JSON.parse(raw) : {};
+  } catch {
+    return {};
+  }
+}
+
+function saveSettings() {
+  try {
+    const vocabObj = {};
+    for (const row of state.vocab) {
+      const k = row.from.trim();
+      const v = row.to.trim();
+      if (k) vocabObj[k] = v;
+    }
+    const payload = {
+      sttEngine: $('stt-engine').value,
+      language: $('opt-language').value,
+      autoPunct: $('opt-auto-punct').checked,
+      autoSpace: $('opt-auto-space').checked,
+      autoNewline: $('opt-auto-newline').checked,
+      voiceCommands: $('opt-voice-commands').checked,
+      vocab: vocabObj,
+    };
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify(payload));
+  } catch {
+    // Ignore storage quota / privacy mode errors.
+  }
+}
+
+function loadHistory() {
+  try {
+    const raw = localStorage.getItem(HISTORY_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    state.history = Array.isArray(parsed) ? parsed : [];
+  } catch {
+    state.history = [];
+  }
+}
+
+function saveHistory() {
+  try {
+    localStorage.setItem(HISTORY_KEY, JSON.stringify(state.history.slice(0, MAX_HISTORY)));
+  } catch {
+    // Ignore storage errors.
+  }
+}
+
+function pushHistory(text, engineLabel) {
+  const clean = text.trim();
+  if (!clean) return;
+  state.history.unshift({
+    id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+    text: clean,
+    engine: engineLabel,
+    ts: Date.now(),
+  });
+  if (state.history.length > MAX_HISTORY) state.history.length = MAX_HISTORY;
+  saveHistory();
+  renderHistory();
+}
+
+function setStatus(message, kind = 'ready') {
   const el = $('status-line');
-  el.textContent = msg;
+  el.textContent = message;
   el.dataset.kind = kind;
 }
 
-function getPipelineOptions() {
-  let replacements = {};
-  try {
-    const parsed = JSON.parse($('replacements-json').value);
-    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-      replacements = parsed;
-    }
-  } catch {
-    // Keep empty object while user is mid-edit; validator note shows status.
-  }
+function setPillVisual(visualState, label) {
+  $('pill-wrap').dataset.state = visualState;
+  $('talk-pill').dataset.state = visualState;
+  $('talk-pill').setAttribute('aria-pressed', visualState === 'listening' ? 'true' : 'false');
+  if (label !== undefined) $('pill-label').textContent = label;
+}
 
+function setPillProgress(percent, active) {
+  const bar = $('pill-progress');
+  bar.style.width = `${Math.max(0, Math.min(100, percent))}%`;
+  bar.classList.toggle('active', Boolean(active));
+}
+
+function updateAudioLevel(rms) {
+  const level = Math.max(0, Math.min(1, rms * 5.2));
+  $('pill-wrap').style.setProperty('--level', level.toFixed(3));
+  const bars = document.querySelectorAll('.wave span');
+  const weights = [0.55, 0.9, 1.15, 0.85, 0.5];
+  bars.forEach((bar, i) => {
+    const h = state.recording ? Math.round(5 + level * 15 * weights[i]) : 5;
+    bar.style.height = `${Math.min(20, Math.max(4, h))}px`;
+  });
+}
+
+function resetWave() {
+  $('pill-wrap').style.setProperty('--level', '0');
+  for (const bar of document.querySelectorAll('.wave span')) {
+    bar.style.height = '5px';
+  }
+}
+
+function idleStatusText() {
+  const mode = $('stt-engine').value;
+  if (mode === 'local-whisper') {
+    if (state.whisperState === 'ready') {
+      const dev = state.whisperDevice === 'webgpu' ? 'WebGPU' : 'WASM';
+      return `Ready - 100% local in your browser (${dev})`;
+    }
+    if (state.whisperState === 'loading') {
+      return `Warming up local Whisper (${state.whisperProgress}%)`;
+    }
+    return 'Ready - 100% local in your browser';
+  }
+  if (mode === 'browser-stt') return 'Ready - Browser Instant';
+  if (mode === 'deepgram-byok') return 'Ready - Deepgram (BYOK)';
+  if (mode === 'openai-byok') return 'Ready - OpenAI Whisper (BYOK)';
+  return 'Ready - 100% local in your browser';
+}
+
+function getReplacementsMap() {
+  const out = {};
+  for (const row of state.vocab) {
+    const k = row.from.trim();
+    const v = row.to.trim();
+    if (k) out[k] = v;
+  }
+  return out;
+}
+
+function getPipelineOptions() {
   return {
     language: $('opt-language').value,
     auto_punct: $('opt-auto-punct').checked,
     auto_space: $('opt-auto-space').checked,
     auto_newline: $('opt-auto-newline').checked,
     voice_commands: $('opt-voice-commands').checked,
-    replacements,
+    replacements: getReplacementsMap(),
   };
 }
 
-function renderScratchpad() {
-  const out = state.history.map((item) => item.processed).join('');
-  $('scratchpad').value = out;
-  $('undo-btn').disabled = state.history.length === 0;
-  $('copy-btn').disabled = out.length === 0;
-  $('clear-btn').disabled = state.history.length === 0;
-  $('word-count').textContent = countWords(out) + ' words';
-  updatePolishEligibility();
+function renderOutput() {
+  const text = state.chunks.map((c) => c.processed).join('');
+  $('output-text').value = text;
+  const hasText = text.trim().length > 0;
+  $('output-actions').hidden = !hasText;
 }
 
-function countWords(text) {
-  const t = text.trim();
-  return t ? t.split(/\s+/).length : 0;
-}
-
-function renderSpan() {
-  if (!state.engine) return;
-  const rec = state.engine.spansRecord();
-  $('spans-json').textContent = JSON.stringify(rec, null, 2);
-}
-
-function updatePolishEligibility() {
-  if (!state.engine) return;
-  const text = $('scratchpad').value;
-  const worth = state.engine.polishWorth(text);
-  $('polish-eligibility').textContent = worth
-    ? 'Ready for polish pass (24 to 8,000 chars).'
-    : 'Needs 24 to 8,000 characters for polish pass.';
-}
-
-function commitTranscript(rawText, providerLabel = null) {
+function commitTranscript(rawText, engineLabel) {
   if (!state.engine) return;
   const trimmed = rawText.trim();
   if (!trimmed) return;
 
-  if (providerLabel) {
-    state.epoch += 1;
-    state.engine.spansBegin(state.epoch, providerLabel);
-    state.engine.spansMark(SpanMark.Connected);
-    state.engine.spansMark(SpanMark.KeyRelease);
-    state.engine.spansMark(SpanMark.SttTail);
-  }
   state.engine.spansMark(SpanMark.FinalTranscript);
   state.engine.spansAdd(SpanCount.SttMessages, 1);
 
@@ -101,80 +226,358 @@ function commitTranscript(rawText, providerLabel = null) {
   });
 
   if (res.error) {
-    setStatus(`WASM error: ${res.error}`, 'error');
+    setStatus(`Formatting error: ${res.error}`, 'error');
     return;
   }
 
-  let logLine = '';
   if (res.scratch_that) {
-    const undone = state.history.pop();
-    state.lastEndsMid = state.history.length > 0 ? state.history[state.history.length - 1].endsMid : false;
-    logLine = undone
-      ? `Scratch that: removed previous chunk (${undone.processed.trim().slice(0, 48)})`
-      : 'Scratch that: nothing to undo';
-    if (res.processed.trim()) {
-      state.history.push({ raw: res.remaining_raw, processed: res.processed, endsMid: res.ends_mid_sentence });
+    state.chunks.pop();
+    state.lastEndsMid = state.chunks.length > 0 ? state.chunks[state.chunks.length - 1].endsMid : false;
+    if (res.processed && res.processed.trim()) {
+      state.chunks.push({
+        raw: res.remaining_raw,
+        processed: res.processed,
+        endsMid: res.ends_mid_sentence,
+      });
       state.lastEndsMid = res.ends_mid_sentence;
-      logLine += ' and kept remaining text';
+      pushHistory(res.processed, engineLabel);
     }
   } else {
-    state.history.push({ raw: rawText, processed: res.processed, endsMid: res.ends_mid_sentence });
+    state.chunks.push({
+      raw: rawText,
+      processed: res.processed,
+      endsMid: res.ends_mid_sentence,
+    });
     state.lastEndsMid = res.ends_mid_sentence;
-    logLine = `Processed: ${res.processed}`;
+    pushHistory(res.processed, engineLabel);
   }
 
-  $('last-result').textContent = logLine;
   state.engine.spansMark(SpanMark.Typed);
   state.engine.spansMark(SpanMark.PasteDone);
-  renderScratchpad();
-  renderSpan();
+  renderOutput();
 }
 
-function updateLivePreview() {
-  if (!state.engine) return;
-  const raw = $('raw-input').value;
-  if (!raw.trim()) {
-    $('preview-output').textContent = 'Formatted output appears here in real time.';
-    $('preview-meta').textContent = '';
+/* ---------- Vocabulary visual editor ---------- */
+function renderVocab() {
+  const list = $('vocab-list');
+  list.innerHTML = '';
+
+  if (state.vocab.length === 0) {
+    const empty = document.createElement('div');
+    empty.className = 'empty-state';
+    empty.textContent = 'No replacement rules yet.';
+    list.appendChild(empty);
     return;
   }
-  const opts = getPipelineOptions();
-  const res = state.engine.processTranscript({
-    raw,
-    continuing: state.lastEndsMid,
-    ...opts,
+
+  state.vocab.forEach((row, index) => {
+    const el = document.createElement('div');
+    el.className = 'vocab-row';
+
+    const fromInput = document.createElement('input');
+    fromInput.className = 'input';
+    fromInput.type = 'text';
+    fromInput.value = row.from;
+    fromInput.setAttribute('aria-label', 'Misheard phrase');
+    fromInput.addEventListener('input', () => {
+      state.vocab[index].from = fromInput.value;
+      saveSettings();
+    });
+
+    const arrow = document.createElement('span');
+    arrow.className = 'vocab-arrow';
+    arrow.setAttribute('aria-hidden', 'true');
+    arrow.innerHTML = '&rarr;';
+
+    const toInput = document.createElement('input');
+    toInput.className = 'input';
+    toInput.type = 'text';
+    toInput.value = row.to;
+    toInput.setAttribute('aria-label', 'Replacement text');
+    toInput.addEventListener('input', () => {
+      state.vocab[index].to = toInput.value;
+      saveSettings();
+    });
+
+    const delBtn = document.createElement('button');
+    delBtn.className = 'vocab-del';
+    delBtn.type = 'button';
+    delBtn.setAttribute('aria-label', `Remove ${row.from || 'rule'}`);
+    delBtn.textContent = 'x';
+    delBtn.addEventListener('click', () => {
+      state.vocab.splice(index, 1);
+      saveSettings();
+      renderVocab();
+    });
+
+    el.append(fromInput, arrow, toInput, delBtn);
+    list.appendChild(el);
   });
-  if (res.error) {
-    $('preview-output').textContent = `Error: ${res.error}`;
+}
+
+function addVocabRow() {
+  const from = $('vocab-from').value.trim();
+  const to = $('vocab-to').value.trim();
+  if (!from || !to) return;
+  const existing = state.vocab.find((r) => r.from.toLowerCase() === from.toLowerCase());
+  if (existing) {
+    existing.to = to;
+  } else {
+    state.vocab.push({ from, to });
+  }
+  $('vocab-from').value = '';
+  $('vocab-to').value = '';
+  saveSettings();
+  renderVocab();
+  $('vocab-from').focus();
+}
+
+/* ---------- History view ---------- */
+function formatRelativeTime(ts) {
+  const diffSec = Math.max(0, Math.round((Date.now() - ts) / 1000));
+  if (diffSec < 60) return 'just now';
+  if (diffSec < 3600) return `${Math.round(diffSec / 60)}m ago`;
+  if (diffSec < 86400) return `${Math.round(diffSec / 3600)}h ago`;
+  return new Date(ts).toLocaleDateString();
+}
+
+function renderHistory() {
+  const list = $('history-list');
+  list.innerHTML = '';
+
+  if (state.history.length === 0) {
+    const empty = document.createElement('div');
+    empty.className = 'empty-state';
+    empty.textContent = 'Your browser dictations will appear here.';
+    list.appendChild(empty);
     return;
   }
-  $('preview-output').textContent = res.processed || '(empty after scratch that)';
-  const flags = [];
-  if (res.scratch_that) flags.push('scratch_that=true');
-  if (res.ends_mid_sentence) flags.push('ends_mid_sentence=true');
-  if (state.lastEndsMid) flags.push('continuing=true');
-  $('preview-meta').textContent = flags.length ? flags.join('  |  ') : 'ready';
-}
 
-function validateReplacements() {
-  const el = $('replacements-status');
-  try {
-    const parsed = JSON.parse($('replacements-json').value);
-    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-      el.textContent = 'Must be a JSON object of "from": "to" strings.';
-      el.dataset.kind = 'error';
-      return false;
-    }
-    el.textContent = `${Object.keys(parsed).length} active rules`;
-    el.dataset.kind = 'ok';
-    return true;
-  } catch (e) {
-    el.textContent = `Invalid JSON: ${e.message}`;
-    el.dataset.kind = 'error';
-    return false;
+  for (const item of state.history) {
+    const card = document.createElement('div');
+    card.className = 'history-item';
+
+    const left = document.createElement('div');
+    left.style.minWidth = '0';
+
+    const p = document.createElement('p');
+    p.className = 'history-text';
+    p.textContent = item.text;
+
+    const meta = document.createElement('div');
+    meta.className = 'history-meta';
+    meta.textContent = `${item.engine || 'QuickDictate'}  |  ${formatRelativeTime(item.ts)}`;
+
+    left.append(p, meta);
+
+    const copyBtn = document.createElement('button');
+    copyBtn.className = 'btn';
+    copyBtn.type = 'button';
+    copyBtn.textContent = 'Copy';
+    copyBtn.addEventListener('click', async () => {
+      await copyText(item.text);
+      copyBtn.textContent = 'Copied';
+      setTimeout(() => { copyBtn.textContent = 'Copy'; }, 1200);
+    });
+
+    card.append(left, copyBtn);
+    list.appendChild(card);
   }
 }
 
+async function copyText(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+  } catch {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    document.body.appendChild(ta);
+    ta.select();
+    document.execCommand('copy');
+    ta.remove();
+  }
+}
+
+/* ---------- Settings modal ---------- */
+function switchTab(tabId) {
+  const meta = TAB_META[tabId] || TAB_META.application;
+  $('modal-title').textContent = meta.title;
+  $('modal-sub').textContent = meta.sub;
+
+  for (const btn of document.querySelectorAll('.nav-item')) {
+    btn.classList.toggle('active', btn.dataset.tab === tabId);
+  }
+  for (const panel of document.querySelectorAll('.tab-panel')) {
+    panel.hidden = panel.id !== `tab-${tabId}`;
+  }
+}
+
+function openSettings() {
+  state.lastFocused = document.activeElement;
+  $('settings-backdrop').hidden = false;
+  $('settings-close-btn').focus();
+}
+
+function closeSettings() {
+  $('settings-backdrop').hidden = true;
+  if (state.lastFocused && typeof state.lastFocused.focus === 'function') {
+    state.lastFocused.focus();
+  }
+}
+
+function updateEngineSettingsUi() {
+  const mode = $('stt-engine').value;
+  const needsKey = mode === 'deepgram-byok' || mode === 'openai-byok';
+  $('byok-wrap').hidden = !needsKey;
+  $('whisper-controls').hidden = mode !== 'local-whisper';
+
+  if (mode === 'deepgram-byok') {
+    $('byok-label').textContent = 'Deepgram API key (stays in browser memory)';
+    $('byok-key').placeholder = 'dg_...';
+  } else if (mode === 'openai-byok') {
+    $('byok-label').textContent = 'OpenAI API key (stays in browser memory)';
+    $('byok-key').placeholder = 'sk-...';
+  }
+
+  if (!state.recording && !state.busy) {
+    setStatus(idleStatusText(), 'ready');
+  }
+}
+
+/* ---------- Offline Whisper Worker ---------- */
+function updateWhisperUi() {
+  const pill = $('whisper-status-pill');
+  const btn = $('whisper-preload-btn');
+  const detail = $('whisper-detail');
+
+  if (state.whisperState === 'ready') {
+    const devLabel = state.whisperDevice === 'webgpu' ? 'WebGPU' : 'WASM';
+    pill.textContent = `Ready (${devLabel})`;
+    pill.dataset.kind = 'ready';
+    btn.disabled = true;
+    btn.textContent = 'Whisper ready';
+    detail.textContent = 'Running 100% locally from browser cache.';
+    setPillProgress(100, false);
+  } else if (state.whisperState === 'loading') {
+    pill.textContent = `Loading ${state.whisperProgress}%`;
+    pill.dataset.kind = '';
+    btn.disabled = true;
+    btn.textContent = `Loading ${state.whisperProgress}%...`;
+    detail.textContent = 'Downloading whisper-tiny.en (cached after first run).';
+    setPillProgress(state.whisperProgress, true);
+  } else if (state.whisperState === 'error') {
+    pill.textContent = 'Load failed';
+    pill.dataset.kind = 'error';
+    btn.disabled = false;
+    btn.textContent = 'Retry download';
+  } else {
+    pill.textContent = 'Not loaded yet';
+    pill.dataset.kind = '';
+    btn.disabled = false;
+    btn.textContent = 'Download Whisper model';
+  }
+}
+
+function ensureWhisperWorker() {
+  if (state.whisperWorker) return state.whisperWorker;
+
+  const worker = new Worker('./whisper-worker.mjs', { type: 'module' });
+  worker.addEventListener('message', (event) => {
+    const msg = event.data || {};
+    if (msg.type === 'progress') {
+      if (typeof msg.progress === 'number') {
+        state.whisperProgress = msg.progress;
+      }
+      state.whisperState = 'loading';
+      updateWhisperUi();
+      if (state.recording && state.activeEngineMode === 'browser-fallback') {
+        setStatus(`Listening (Browser Instant) - Whisper warming ${state.whisperProgress}%`, 'live');
+      } else if (!state.recording && $('stt-engine').value === 'local-whisper') {
+        setStatus(`Warming up local Whisper (${state.whisperProgress}%)`, 'ready');
+      }
+      return;
+    }
+
+    if (msg.type === 'ready') {
+      state.whisperState = 'ready';
+      state.whisperDevice = msg.device || 'wasm';
+      state.whisperProgress = 100;
+      updateWhisperUi();
+      if (!state.recording && !state.busy) {
+        setStatus(idleStatusText(), 'ready');
+      }
+      return;
+    }
+
+    if (msg.type === 'result') {
+      const pending = state.whisperPending.get(msg.id);
+      if (pending) {
+        state.whisperPending.delete(msg.id);
+        pending.resolve(msg);
+      }
+      return;
+    }
+
+    if (msg.type === 'error') {
+      if (msg.id && state.whisperPending.has(msg.id)) {
+        const pending = state.whisperPending.get(msg.id);
+        state.whisperPending.delete(msg.id);
+        pending.reject(new Error(msg.message || 'Whisper transcription failed'));
+      } else {
+        state.whisperState = 'error';
+        updateWhisperUi();
+        $('whisper-detail').textContent = msg.message || 'Could not load Whisper.';
+        setPillProgress(0, false);
+        if (!state.recording) {
+          setStatus('Whisper could not load. Using Browser Instant is available in Settings.', 'error');
+        }
+      }
+    }
+  });
+
+  worker.addEventListener('error', (err) => {
+    state.whisperState = 'error';
+    updateWhisperUi();
+    $('whisper-detail').textContent = err.message || 'Worker failed to start.';
+    setPillProgress(0, false);
+  });
+
+  state.whisperWorker = worker;
+  return worker;
+}
+
+function startWhisperWarmup() {
+  if (state.whisperState === 'loading' || state.whisperState === 'ready') return;
+  state.whisperState = 'loading';
+  state.whisperProgress = 2;
+  updateWhisperUi();
+  const worker = ensureWhisperWorker();
+  worker.postMessage({ type: 'load' });
+}
+
+function pcm16ChunksToFloat32(chunks) {
+  let total = 0;
+  for (const c of chunks) total += c.length;
+  const out = new Float32Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    for (let i = 0; i < chunk.length; i++) {
+      out[offset++] = chunk[i] / 32768;
+    }
+  }
+  return out;
+}
+
+function transcribeWithWhisper(float32Audio) {
+  return new Promise((resolve, reject) => {
+    const worker = ensureWhisperWorker();
+    const id = ++state.whisperSeq;
+    state.whisperPending.set(id, { resolve, reject });
+    worker.postMessage({ type: 'transcribe', id, audio: float32Audio }, [float32Audio.buffer]);
+  });
+}
+
+/* ---------- Microphone capture via AudioWorklet (16 kHz mono PCM) ---------- */
 async function startMicPcmCapture(onPcmFrame) {
   const stream = await navigator.mediaDevices.getUserMedia({
     audio: {
@@ -203,16 +606,11 @@ async function startMicPcmCapture(onPcmFrame) {
     state.pcmChunks.push(samples);
     state.pcmBytes += samples.byteLength;
     if (state.engine) state.engine.spansAdd(SpanCount.AudioBytesSent, samples.byteLength);
-
-    const pct = Math.min(100, Math.round(rms * 420));
-    $('level-bar').style.width = `${pct}%`;
-    $('pcm-stats').textContent = `16 kHz mono PCM: ${(state.pcmBytes / 1024).toFixed(1)} KB captured`;
-
+    updateAudioLevel(rms);
     if (onPcmFrame) onPcmFrame(samples);
   };
 
   source.connect(worklet);
-  // Keep processor alive without echoing mic to speakers.
   const silent = ctx.createGain();
   silent.gain.value = 0;
   worklet.connect(silent);
@@ -232,15 +630,20 @@ function stopMicPcmCapture() {
     state.audioCtx.close().catch(() => {});
     state.audioCtx = null;
   }
-  $('level-bar').style.width = '0%';
+  resetWave();
 }
 
-async function startBrowserStt() {
+/* ---------- Speech engines ---------- */
+function browserSpeechAvailable() {
+  return Boolean(window.SpeechRecognition || window.webkitSpeechRecognition);
+}
+
+async function startBrowserStt(isFallback = false) {
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!SR) {
-    setStatus('This browser does not expose Web Speech API. Switch to Deepgram BYOK, OpenAI BYOK, or paste raw text.', 'error');
     return false;
   }
+
   const recognition = new SR();
   recognition.continuous = true;
   recognition.interimResults = true;
@@ -248,7 +651,7 @@ async function startBrowserStt() {
   recognition.lang = lang && lang !== 'auto' ? lang : 'en-US';
 
   state.epoch += 1;
-  state.engine.spansBegin(state.epoch, 'browser-speech');
+  state.engine.spansBegin(state.epoch, isFallback ? 'browser-fallback' : 'browser-speech');
   state.engine.spansMark(SpanMark.Connected);
 
   recognition.onresult = (event) => {
@@ -257,21 +660,22 @@ async function startBrowserStt() {
       const res = event.results[i];
       const text = res[0].transcript;
       if (res.isFinal) {
-        commitTranscript(text);
+        commitTranscript(text, isFallback ? 'Browser Instant' : 'Browser');
         $('interim-line').textContent = '';
       } else {
         interim += text;
       }
     }
-    if (interim) $('interim-line').textContent = `Listening: ${interim}`;
+    $('interim-line').textContent = interim.trim();
   };
 
   recognition.onerror = (event) => {
-    setStatus(`Browser STT error: ${event.error}`, 'error');
+    if (event.error === 'no-speech' || event.error === 'aborted') return;
+    setStatus(`Speech recognition error: ${event.error}`, 'error');
   };
 
   recognition.onend = () => {
-    if (state.recording && state.mode === 'browser-stt') {
+    if (state.recording && (state.activeEngineMode === 'browser-stt' || state.activeEngineMode === 'browser-fallback')) {
       try {
         recognition.start();
       } catch {
@@ -282,13 +686,22 @@ async function startBrowserStt() {
 
   state.recognition = recognition;
   recognition.start();
+
+  // Gently animate level ring while Browser SpeechRecognition owns the mic.
+  try {
+    await startMicPcmCapture(null);
+  } catch {
+    // Still works without the decorative meter if mic was claimed exclusively.
+  }
+
   return true;
 }
 
 async function startDeepgramByok() {
   const key = $('byok-key').value.trim();
   if (!key) {
-    setStatus('Enter your Deepgram API key first. It stays in your browser.', 'error');
+    setStatus('Open Settings to enter your Deepgram API key.', 'error');
+    openSettings();
     return false;
   }
 
@@ -312,7 +725,7 @@ async function startDeepgramByok() {
 
   ws.onopen = async () => {
     state.engine.spansMark(SpanMark.Connected);
-    setStatus('Connected to Deepgram directly from your browser. Speak now.', 'live');
+    setStatus('Listening...', 'live');
     try {
       await startMicPcmCapture((samples) => {
         if (ws.readyState === WebSocket.OPEN) {
@@ -321,7 +734,7 @@ async function startDeepgramByok() {
       });
     } catch (err) {
       setStatus(`Microphone error: ${err.message}`, 'error');
-      stopRecording();
+      stopSession();
     }
   };
 
@@ -331,37 +744,32 @@ async function startDeepgramByok() {
       const alt = msg.channel && msg.channel.alternatives && msg.channel.alternatives[0];
       if (!alt || !alt.transcript) return;
       if (msg.is_final) {
-        commitTranscript(alt.transcript);
+        commitTranscript(alt.transcript, 'Deepgram');
         $('interim-line').textContent = '';
       } else {
-        $('interim-line').textContent = `Listening: ${alt.transcript}`;
+        $('interim-line').textContent = alt.transcript;
       }
     } catch {
-      // Ignore non-JSON keepalive frames.
+      // Ignore keepalive frames.
     }
   };
 
   ws.onerror = () => {
-    setStatus('Deepgram WebSocket failed. Check your API key and network.', 'error');
+    setStatus('Deepgram connection failed. Check your API key in Settings.', 'error');
   };
 
   ws.onclose = () => {
-    if (state.recording && state.mode === 'deepgram-byok') {
-      stopRecording();
+    if (state.recording && state.activeEngineMode === 'deepgram-byok') {
+      stopSession();
     }
   };
 
   return true;
 }
 
-async function startOpenAiPcmCapture() {
-  const key = $('byok-key').value.trim();
-  if (!key) {
-    setStatus('Enter your OpenAI API key first. It stays in your browser.', 'error');
-    return false;
-  }
+async function startPcmSession(providerTag) {
   state.epoch += 1;
-  state.engine.spansBegin(state.epoch, 'openai-byok');
+  state.engine.spansBegin(state.epoch, providerTag);
   state.engine.spansMark(SpanMark.Connected);
   try {
     await startMicPcmCapture(null);
@@ -372,12 +780,43 @@ async function startOpenAiPcmCapture() {
   }
 }
 
-async function flushOpenAiRecording() {
-  const key = $('byok-key').value.trim();
-  if (!state.pcmChunks.length || !key) return;
-  const wavBlob = pcm16ChunksToWav(state.pcmChunks, 16000);
-  setStatus(`Sending ${(wavBlob.size / 1024).toFixed(1)} KB WAV to OpenAI Whisper...`, 'busy');
+async function flushLocalWhisper() {
+  if (!state.pcmChunks.length) {
+    setStatus(idleStatusText(), 'ready');
+    return;
+  }
+  state.busy = true;
+  setPillVisual('busy', 'Transcribing...');
+  setStatus('Polishing...', 'live');
 
+  try {
+    const audio = pcm16ChunksToFloat32(state.pcmChunks);
+    const result = await transcribeWithWhisper(audio);
+    if (result.text) {
+      commitTranscript(result.text, `Whisper (${result.device || 'local'})`);
+      setStatus(`Ready - 100% local in your browser (${result.elapsedMs} ms)`, 'ready');
+    } else {
+      setStatus(idleStatusText(), 'ready');
+    }
+  } catch (err) {
+    setStatus(`Whisper error: ${err.message}`, 'error');
+  } finally {
+    state.busy = false;
+    setPillVisual('idle', 'Hold Space or Click to Talk');
+  }
+}
+
+async function flushOpenAi() {
+  const key = $('byok-key').value.trim();
+  if (!state.pcmChunks.length || !key) {
+    setStatus(idleStatusText(), 'ready');
+    return;
+  }
+  state.busy = true;
+  setPillVisual('busy', 'Transcribing...');
+  setStatus('Polishing...', 'live');
+
+  const wavBlob = pcm16ChunksToWav(state.pcmChunks, 16000);
   const form = new FormData();
   form.append('file', wavBlob, 'quickdictate.wav');
   form.append('model', 'whisper-1');
@@ -392,59 +831,90 @@ async function flushOpenAiRecording() {
     });
     if (!resp.ok) {
       const errText = await resp.text();
-      setStatus(`OpenAI HTTP ${resp.status}: ${errText.slice(0, 140)}`, 'error');
+      setStatus(`OpenAI HTTP ${resp.status}: ${errText.slice(0, 120)}`, 'error');
       return;
     }
     const data = await resp.json();
-    commitTranscript(data.text || '');
-    setStatus('Transcribed via OpenAI and processed through QuickDictate WASM.', 'idle');
+    commitTranscript(data.text || '', 'OpenAI Whisper');
+    setStatus(idleStatusText(), 'ready');
   } catch (err) {
     setStatus(`OpenAI request failed: ${err.message}`, 'error');
+  } finally {
+    state.busy = false;
+    setPillVisual('idle', 'Hold Space or Click to Talk');
   }
 }
 
-async function toggleRecording() {
-  if (state.recording) {
-    await stopRecording();
+/* ---------- Start / Stop session ---------- */
+async function startSession() {
+  if (state.recording || state.busy) return;
+  if (!state.engine) {
+    setStatus('Still loading formatting core...', 'ready');
     return;
   }
 
-  state.mode = $('stt-mode').value;
+  const chosen = $('stt-engine').value;
   state.recording = true;
-  $('mic-btn').textContent = 'Stop listening';
-  $('mic-btn').classList.add('recording');
+  state.activeEngineMode = chosen;
+  setPillVisual('listening', 'Listening...');
 
   let ok = false;
-  if (state.mode === 'browser-stt') {
-    ok = await startBrowserStt();
-    if (ok) setStatus('Listening via browser SpeechRecognition into QuickDictate WASM.', 'live');
-  } else if (state.mode === 'deepgram-byok') {
-    ok = await startDeepgramByok();
-  } else if (state.mode === 'openai-byok') {
-    ok = await startOpenAiPcmCapture();
-    if (ok) setStatus('Recording 16 kHz PCM via AudioWorklet. Click Stop to transcribe with OpenAI.', 'live');
-  } else if (state.mode === 'pcm-only') {
-    try {
-      await startMicPcmCapture(null);
-      ok = true;
-      setStatus('Capturing live 16 kHz mono PCM via AudioWorklet (local mic check, no upload).', 'live');
-    } catch (err) {
-      setStatus(`Microphone error: ${err.message}`, 'error');
+
+  if (chosen === 'local-whisper') {
+    if (state.whisperState === 'ready') {
+      ok = await startPcmSession('local-whisper');
+      if (ok) setStatus('Listening...', 'live');
+    } else {
+      // Zero dead wait: start warming Whisper in background immediately.
+      startWhisperWarmup();
+      if (browserSpeechAvailable()) {
+        state.activeEngineMode = 'browser-fallback';
+        ok = await startBrowserStt(true);
+        if (ok) {
+          setStatus(`Listening (Browser Instant) - Whisper warming ${state.whisperProgress}%`, 'live');
+        }
+      } else {
+        // No SpeechRecognition (e.g. Firefox): capture PCM now and transcribe once Whisper finishes.
+        ok = await startPcmSession('local-whisper');
+        if (ok) {
+          setStatus(`Listening - Whisper loading (${state.whisperProgress}%)`, 'live');
+        }
+      }
+    }
+  } else if (chosen === 'browser-stt') {
+    if (!browserSpeechAvailable()) {
+      setStatus('Browser Instant is not supported here. Switch to Local AI in Settings.', 'error');
       ok = false;
+    } else {
+      ok = await startBrowserStt(false);
+      if (ok) setStatus('Listening...', 'live');
+    }
+  } else if (chosen === 'deepgram-byok') {
+    ok = await startDeepgramByok();
+  } else if (chosen === 'openai-byok') {
+    const key = $('byok-key').value.trim();
+    if (!key) {
+      setStatus('Open Settings to enter your OpenAI API key.', 'error');
+      openSettings();
+      ok = false;
+    } else {
+      ok = await startPcmSession('openai-byok');
+      if (ok) setStatus('Listening...', 'live');
     }
   }
 
   if (!ok) {
     state.recording = false;
-    $('mic-btn').textContent = 'Start dictation';
-    $('mic-btn').classList.remove('recording');
+    state.activeEngineMode = null;
+    setPillVisual('idle', 'Hold Space or Click to Talk');
   }
 }
 
-async function stopRecording() {
+async function stopSession() {
+  if (!state.recording) return;
+  const mode = state.activeEngineMode;
   state.recording = false;
-  $('mic-btn').textContent = 'Start dictation';
-  $('mic-btn').classList.remove('recording');
+  state.activeEngineMode = null;
   $('interim-line').textContent = '';
 
   if (state.engine) {
@@ -473,36 +943,48 @@ async function stopRecording() {
     ws.close();
   }
 
-  const wasOpenAi = state.mode === 'openai-byok';
   stopMicPcmCapture();
 
-  if (wasOpenAi) {
-    await flushOpenAiRecording();
-  } else if (state.mode === 'pcm-only') {
-    setStatus(`Stopped. Captured ${(state.pcmBytes / 1024).toFixed(1)} KB of 16 kHz mono PCM.`, 'idle');
-  } else {
-    setStatus('Ready.', 'idle');
+  if (mode === 'local-whisper') {
+    await flushLocalWhisper();
+    return;
   }
-  renderSpan();
+  if (mode === 'openai-byok') {
+    await flushOpenAi();
+    return;
+  }
+
+  setPillVisual('idle', 'Hold Space or Click to Talk');
+  setStatus(idleStatusText(), 'ready');
 }
 
+function toggleSession() {
+  if (state.recording) {
+    stopSession();
+  } else {
+    startSession();
+  }
+}
+
+/* ---------- Optional AI cleanup (WASM safety-checked edit list) ---------- */
 async function runPolishPass() {
   if (!state.engine) return;
-  const original = $('scratchpad').value;
+  const original = $('output-text').value;
   if (!state.engine.polishWorth(original)) {
-    setStatus('Polish pass needs 24 to 8,000 characters in the scratchpad.', 'error');
+    $('polish-status').textContent = 'Need 24 to 8,000 characters first.';
     return;
   }
   const key = $('polish-key').value.trim();
   const endpoint = $('polish-endpoint').value.trim();
   const model = $('polish-model').value.trim();
   if (!key || !endpoint || !model) {
-    setStatus('Enter your polish API endpoint, model, and key (stays in browser).', 'error');
+    $('polish-status').textContent = 'Enter endpoint, model, and API key.';
     return;
   }
 
   const body = state.engine.polishRequestBody(model, original);
-  $('polish-status').textContent = 'Calling endpoint with QuickDictate edit-list prompt...';
+  $('polish-status').textContent = 'Polishing...';
+  setStatus('Polishing...', 'live');
 
   try {
     const resp = await fetch(endpoint, {
@@ -515,7 +997,8 @@ async function runPolishPass() {
     });
     const rawReply = await resp.text();
     if (!resp.ok) {
-      $('polish-status').textContent = `HTTP ${resp.status}: ${rawReply.slice(0, 140)}`;
+      $('polish-status').textContent = `HTTP ${resp.status}`;
+      setStatus(idleStatusText(), 'ready');
       return;
     }
     try {
@@ -525,108 +1008,187 @@ async function runPolishPass() {
         state.engine.spansAdd(SpanCount.PolishTokensOut, parsed.usage.completion_tokens || 0);
       }
     } catch {
-      // Handled by WASM parse_reply below.
+      // Handled by WASM parse_reply.
     }
 
     const result = state.engine.polishApplyReply(original, rawReply);
     state.engine.spansMark(SpanMark.PolishDone);
-    renderSpan();
-
     if (!result.ok) {
-      $('polish-status').textContent = `Rejected reply: ${result.error}`;
+      $('polish-status').textContent = `Rejected: ${result.error}`;
+      setStatus(idleStatusText(), 'ready');
       return;
     }
     if (!result.changed) {
-      $('polish-status').textContent = `No safe edits applied (${result.edit_count} returned). Original kept.`;
+      $('polish-status').textContent = 'Already clean.';
+      setStatus(idleStatusText(), 'ready');
       return;
     }
-    state.history = [{ raw: original, processed: result.polished, endsMid: false }];
+    state.chunks = [{ raw: original, processed: result.polished, endsMid: false }];
     state.lastEndsMid = false;
-    renderScratchpad();
-    $('polish-status').textContent = `Applied ${result.edit_count} safety-checked edit(s) via QuickDictate WASM.`;
+    renderOutput();
+    pushHistory(result.polished, 'AI cleanup');
+    $('polish-status').textContent = `Applied ${result.edit_count} safe edit(s).`;
+    setStatus(idleStatusText(), 'ready');
   } catch (err) {
-    $('polish-status').textContent = `Polish request failed: ${err.message}`;
+    $('polish-status').textContent = `Failed: ${err.message}`;
+    setStatus(idleStatusText(), 'ready');
   }
 }
 
-function updateModeHint() {
-  const mode = $('stt-mode').value;
-  const needsKey = mode === 'deepgram-byok' || mode === 'openai-byok';
-  $('byok-row').hidden = !needsKey;
-  if (mode === 'deepgram-byok') {
-    $('byok-label').textContent = 'Deepgram API key (browser WebSocket only)';
-    $('byok-key').placeholder = 'dg_...';
-  } else if (mode === 'openai-byok') {
-    $('byok-label').textContent = 'OpenAI API key (browser HTTPS only)';
-    $('byok-key').placeholder = 'sk-...';
-  }
+/* ---------- Keyboard hotkey (Hold Space to Talk) ---------- */
+function isEditableTarget(target) {
+  if (!target) return false;
+  const tag = target.tagName;
+  return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target.isContentEditable;
 }
 
+function bindHotkeys() {
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !$('settings-backdrop').hidden) {
+      e.preventDefault();
+      closeSettings();
+      return;
+    }
+    if (e.code !== 'Space') return;
+    if (!$('settings-backdrop').hidden) return;
+    if (isEditableTarget(e.target)) return;
+    if (e.target && e.target.id === 'talk-pill') {
+      // Let space press-and-hold own the pill cleanly.
+      e.preventDefault();
+    } else {
+      e.preventDefault();
+    }
+    if (e.repeat || state.spaceHeld) return;
+    state.spaceHeld = true;
+    if (!state.recording && !state.busy) {
+      state.spaceStartedSession = true;
+      startSession();
+    }
+  });
+
+  window.addEventListener('keyup', (e) => {
+    if (e.code !== 'Space') return;
+    if (!state.spaceHeld) return;
+    state.spaceHeld = false;
+    if (state.spaceStartedSession) {
+      state.spaceStartedSession = false;
+      if (state.recording) stopSession();
+    }
+  });
+
+  window.addEventListener('blur', () => {
+    if (state.spaceHeld && state.spaceStartedSession) {
+      state.spaceHeld = false;
+      state.spaceStartedSession = false;
+      if (state.recording) stopSession();
+    }
+  });
+}
+
+/* ---------- Init ---------- */
 async function init() {
+  loadHistory();
+  renderHistory();
+
+  const saved = loadSavedSettings();
+  if (saved.sttEngine) $('stt-engine').value = saved.sttEngine;
+  if (saved.language) $('opt-language').value = saved.language;
+  if (typeof saved.autoPunct === 'boolean') $('opt-auto-punct').checked = saved.autoPunct;
+  if (typeof saved.autoSpace === 'boolean') $('opt-auto-space').checked = saved.autoSpace;
+  if (typeof saved.autoNewline === 'boolean') $('opt-auto-newline').checked = saved.autoNewline;
+  if (typeof saved.voiceCommands === 'boolean') $('opt-voice-commands').checked = saved.voiceCommands;
+
   try {
     const engine = await loadQuickDictateEngine('./quickdictate_web.wasm');
     state.engine = engine;
-    $('wasm-badge').textContent = `Rust WASM core loaded (${(engine.bytes / 1024).toFixed(0)} KB, ${engine.loadMs} ms)`;
-    $('wasm-badge').dataset.ready = 'true';
+    const defaults = engine.defaultReplacements() || {};
+    state.defaultVocab = Object.entries(defaults).map(([from, to]) => ({ from, to }));
 
-    const defaults = engine.defaultReplacements();
-    $('replacements-json').value = JSON.stringify(defaults, null, 2);
-    validateReplacements();
-    updatePolishEligibility();
-    renderSpan();
-    setStatus('Ready. Speak with your mic or run raw STT text through the real Rust engine.', 'idle');
+    if (saved.vocab && typeof saved.vocab === 'object') {
+      state.vocab = Object.entries(saved.vocab).map(([from, to]) => ({ from, to: String(to) }));
+    } else {
+      state.vocab = state.defaultVocab.map((r) => ({ ...r }));
+    }
+    renderVocab();
+    $('wasm-meta').textContent = `Rust core loaded (${(engine.bytes / 1024).toFixed(0)} KB, ${engine.loadMs} ms)`;
+    setStatus(idleStatusText(), 'ready');
   } catch (err) {
-    $('wasm-badge').textContent = 'WASM failed to load';
-    setStatus(`Could not load QuickDictate WASM core: ${err.message}`, 'error');
+    $('wasm-meta').textContent = 'Rust core failed to load';
+    setStatus(`Could not load QuickDictate core: ${err.message}`, 'error');
   }
 
-  $('stt-mode').addEventListener('change', updateModeHint);
-  $('mic-btn').addEventListener('click', toggleRecording);
-  $('raw-input').addEventListener('input', updateLivePreview);
-  $('commit-btn').addEventListener('click', () => {
-    const text = $('raw-input').value;
-    if (!text.trim()) return;
-    commitTranscript(text, 'manual-input');
-    $('raw-input').value = '';
-    updateLivePreview();
-  });
-
-  for (const id of ['opt-language', 'opt-auto-punct', 'opt-auto-space', 'opt-auto-newline', 'opt-voice-commands']) {
-    $(id).addEventListener('change', updateLivePreview);
-  }
-  $('replacements-json').addEventListener('input', () => {
-    if (validateReplacements()) updateLivePreview();
-  });
-
-  $('undo-btn').addEventListener('click', () => {
-    commitTranscript('scratch that', 'voice-command');
-  });
-  $('clear-btn').addEventListener('click', () => {
-    state.history = [];
-    state.lastEndsMid = false;
-    renderScratchpad();
-    $('last-result').textContent = 'Cleared scratchpad.';
-  });
+  // Main controls
+  $('talk-pill').addEventListener('click', toggleSession);
   $('copy-btn').addEventListener('click', async () => {
-    try {
-      await navigator.clipboard.writeText($('scratchpad').value);
-      $('copy-btn').textContent = 'Copied';
-      setTimeout(() => { $('copy-btn').textContent = 'Copy text'; }, 1400);
-    } catch {
-      $('scratchpad').select();
-      document.execCommand('copy');
+    await copyText($('output-text').value);
+    $('copy-btn').textContent = 'Copied';
+    setTimeout(() => { $('copy-btn').textContent = 'Copy'; }, 1200);
+  });
+  $('undo-btn').addEventListener('click', () => {
+    if (state.chunks.length > 0) {
+      commitTranscript('scratch that', 'Undo');
+    } else {
+      $('output-text').value = '';
+      renderOutput();
     }
   });
-  $('polish-btn').addEventListener('click', runPolishPass);
+  $('output-text').addEventListener('input', () => {
+    const val = $('output-text').value;
+    $('output-actions').hidden = val.trim().length === 0;
+  });
 
-  for (const btn of document.querySelectorAll('[data-sample]')) {
-    btn.addEventListener('click', () => {
-      $('raw-input').value = btn.dataset.sample;
-      updateLivePreview();
-    });
+  // Modal open/close & nav
+  $('settings-open-btn').addEventListener('click', openSettings);
+  $('settings-close-btn').addEventListener('click', closeSettings);
+  $('settings-done-btn').addEventListener('click', closeSettings);
+  $('settings-backdrop').addEventListener('click', (e) => {
+    if (e.target === $('settings-backdrop')) closeSettings();
+  });
+  for (const btn of document.querySelectorAll('.nav-item')) {
+    btn.addEventListener('click', () => switchTab(btn.dataset.tab));
   }
 
-  updateModeHint();
+  // Settings change persistence
+  $('stt-engine').addEventListener('change', () => {
+    saveSettings();
+    updateEngineSettingsUi();
+  });
+  for (const id of ['opt-language', 'opt-auto-punct', 'opt-auto-space', 'opt-auto-newline', 'opt-voice-commands']) {
+    $(id).addEventListener('change', saveSettings);
+  }
+  $('whisper-preload-btn').addEventListener('click', startWhisperWarmup);
+  $('polish-btn').addEventListener('click', runPolishPass);
+
+  // Vocabulary controls
+  $('vocab-add-btn').addEventListener('click', addVocabRow);
+  $('vocab-from').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      $('vocab-to').focus();
+    }
+  });
+  $('vocab-to').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      addVocabRow();
+    }
+  });
+  $('vocab-reset-btn').addEventListener('click', () => {
+    state.vocab = state.defaultVocab.map((r) => ({ ...r }));
+    saveSettings();
+    renderVocab();
+  });
+
+  // History controls
+  $('history-clear-btn').addEventListener('click', () => {
+    state.history = [];
+    saveHistory();
+    renderHistory();
+  });
+
+  updateEngineSettingsUi();
+  updateWhisperUi();
+  bindHotkeys();
 }
 
 init();

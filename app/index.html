@@ -3,255 +3,286 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Try QuickDictate in your browser</title>
-<meta name="description" content="Run QuickDictate's real Rust text formatting, voice commands, polish validation, and latency span core directly in your browser.">
+<title>QuickDictate</title>
+<meta name="description" content="Try QuickDictate directly in your browser. Offline Whisper speech-to-text paired with QuickDictate's real Rust formatting core.">
 <link rel="icon" href="../assets/icon-64.png" type="image/png">
-<style>
-  *, *::before, *::after { box-sizing: border-box; }
-  :root {
-    --bg: #0F1B30;
-    --surface: #16273F;
-    --surface-2: #1B2E4C;
-    --border: #2A3D5C;
-    --ink: #F7F9FC;
-    --muted: #93A2BC;
-    --faint: #64748B;
-    --coral: #D46662;
-    --coral-dim: #C0504D;
-    --azure: #2E7DF6;
-    --azure-dim: #2665CC;
-    --green: #38B58A;
-    --font-display: -apple-system, "Segoe UI Semibold", "Segoe UI", "Helvetica Neue", Arial, sans-serif;
-    --font-body: -apple-system, "Segoe UI", "Helvetica Neue", Arial, sans-serif;
-    --font-mono: ui-monospace, "Cascadia Code", "SF Mono", Consolas, Menlo, monospace;
-  }
-  html, body {
-    margin: 0;
-    background: var(--bg);
-    color: var(--ink);
-    font-family: var(--font-body);
-    line-height: 1.5;
-  }
-  body {
-    background-image:
-      radial-gradient(ellipse 900px 420px at 10% -10%, rgba(46,125,246,0.16), transparent 60%),
-      radial-gradient(ellipse 700px 420px at 100% 0%, rgba(192,80,77,0.11), transparent 55%),
-      linear-gradient(var(--bg), var(--bg));
-    min-height: 100vh;
-  }
-  a { color: inherit; }
-  .wrap { max-width: 1120px; margin: 0 auto; padding: 20px 20px 56px; }
-  header {
-    display: flex; align-items: center; justify-content: space-between;
-    gap: 16px; flex-wrap: wrap; padding-bottom: 18px; border-bottom: 1px solid var(--border);
-  }
-  .brand { display: flex; align-items: center; gap: 10px; text-decoration: none; font-weight: 800; font-size: 1.08rem; }
-  .brand img { width: 28px; height: 28px; }
-  .header-right { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-  .badge {
-    font-family: var(--font-mono); font-size: 0.78rem; padding: 5px 10px;
-    border-radius: 999px; border: 1px solid var(--border); background: var(--surface); color: var(--muted);
-  }
-  .badge[data-ready="true"] { color: #8CE2C3; border-color: rgba(56,181,138,0.45); }
-  .btn {
-    display: inline-flex; align-items: center; justify-content: center; gap: 8px;
-    border-radius: 8px; border: 1px solid var(--border); background: var(--surface-2);
-    color: var(--ink); padding: 9px 15px; font-weight: 600; font-size: 0.92rem;
-    cursor: pointer; text-decoration: none; transition: 0.15s ease;
-  }
-  .btn:hover:not(:disabled) { border-color: var(--azure); }
-  .btn:disabled { opacity: 0.45; cursor: not-allowed; }
-  .btn-primary { background: var(--azure); border-color: var(--azure); color: #fff; }
-  .btn-primary:hover:not(:disabled) { background: var(--azure-dim); }
-  .btn-coral { background: var(--coral-dim); border-color: var(--coral-dim); color: #fff; }
-  .btn-coral:hover:not(:disabled) { background: var(--coral); }
-  .btn.recording { background: var(--coral); border-color: var(--coral); animation: pulse 1.2s infinite; }
-  @keyframes pulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(212,102,98,0.45); } 50% { box-shadow: 0 0 0 8px rgba(212,102,98,0); } }
-
-  .intro { padding: 24px 0 18px; }
-  .intro h1 { font-family: var(--font-display); font-size: clamp(1.6rem, 3.2vw, 2.2rem); margin: 0 0 8px; }
-  .intro p { color: var(--muted); margin: 0; max-width: 72ch; font-size: 0.98rem; }
-
-  .grid { display: grid; grid-template-columns: 1.25fr 0.75fr; gap: 18px; align-items: start; }
-  @media (max-width: 880px) { .grid { grid-template-columns: 1fr; } }
-
-  .card {
-    background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
-    padding: 18px; margin-bottom: 18px;
-  }
-  .card h2 { font-size: 1rem; margin: 0 0 12px; letter-spacing: -0.01em; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
-  .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
-  .field { display: flex; flex-direction: column; gap: 6px; margin-bottom: 12px; }
-  label { font-size: 0.85rem; color: var(--muted); }
-  input[type="text"], input[type="password"], select, textarea {
-    width: 100%; background: var(--bg); color: var(--ink); border: 1px solid var(--border);
-    border-radius: 8px; padding: 9px 11px; font-family: var(--font-body); font-size: 0.94rem;
-  }
-  textarea { resize: vertical; min-height: 88px; }
-  textarea.mono { font-family: var(--font-mono); font-size: 0.82rem; }
-  #scratchpad { min-height: 170px; font-size: 1rem; line-height: 1.6; }
-
-  .status {
-    font-size: 0.88rem; color: var(--muted); padding: 8px 11px; border-radius: 8px;
-    background: var(--bg); border: 1px solid var(--border); margin-top: 10px;
-  }
-  .status[data-kind="live"] { color: #8CE2C3; border-color: rgba(56,181,138,0.45); }
-  .status[data-kind="error"] { color: #FCA5A5; border-color: rgba(212,102,98,0.6); }
-  .meter { height: 6px; background: var(--bg); border-radius: 999px; overflow: hidden; margin-top: 10px; border: 1px solid var(--border); }
-  .meter-fill { height: 100%; width: 0%; background: linear-gradient(90deg, var(--azure), var(--green)); transition: width 0.08s linear; }
-  .meta { font-family: var(--font-mono); font-size: 0.78rem; color: var(--muted); margin-top: 6px; }
-  .interim { font-size: 0.88rem; color: var(--azure); min-height: 1.2em; margin-top: 8px; }
-  .preview {
-    background: var(--bg); border: 1px dashed var(--border); border-radius: 8px;
-    padding: 10px 12px; font-size: 0.95rem; min-height: 44px; white-space: pre-wrap; margin-top: 8px;
-  }
-  .chips { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
-  .chip {
-    background: var(--surface-2); border: 1px solid var(--border); color: var(--muted);
-    border-radius: 999px; padding: 4px 10px; font-size: 0.78rem; cursor: pointer;
-  }
-  .chip:hover { color: var(--ink); border-color: var(--azure); }
-  .checks { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 12px; }
-  .check { display: flex; align-items: center; gap: 8px; font-size: 0.88rem; color: var(--ink); cursor: pointer; }
-  pre.spans {
-    margin: 0; background: var(--bg); border: 1px solid var(--border); border-radius: 8px;
-    padding: 10px 12px; font-family: var(--font-mono); font-size: 0.76rem; color: var(--muted); overflow-x: auto;
-  }
-</style>
+<link rel="stylesheet" href="./styles.css">
 </head>
 <body>
-<div class="wrap">
-  <header>
-    <a class="brand" href="../">
+  <header class="topbar">
+    <a class="brand" href="../" aria-label="QuickDictate home">
       <img src="../assets/icon-64.png" alt="">
-      <span>QuickDictate in the browser</span>
+      <span>QuickDictate</span>
     </a>
-    <div class="header-right">
-      <span id="wasm-badge" class="badge">Loading Rust WASM core...</span>
-      <a class="btn btn-coral" href="https://github.com/LunarWerxs/QuickDictate/releases/latest/download/quickdictate.exe" download>Download Windows app</a>
+    <div class="topbar-actions">
+      <button id="settings-open-btn" class="icon-btn" type="button" aria-label="Settings" title="Settings">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="3"></circle>
+          <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 .99-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 .99 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51.99H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51.99Z"></path>
+        </svg>
+      </button>
+      <a class="download-btn" href="https://github.com/LunarWerxs/QuickDictate/releases/latest/download/quickdictate.exe" download>
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+          <polyline points="7 10 12 15 17 10"></polyline>
+          <line x1="12" y1="15" x2="12" y2="3"></line>
+        </svg>
+        <span>Download for Windows</span>
+      </a>
     </div>
   </header>
 
-  <section class="intro">
-    <h1>Test the real QuickDictate core before installing.</h1>
-    <p>This page runs the same Rust text formatter, replacement rules, voice-command detector ("scratch that"), polish edit-list validator, and latency span schema compiled to WebAssembly. No account, no server proxy, no dummy responses.</p>
-  </section>
+  <main class="stage">
+    <section class="hero-dock" aria-label="Dictation controls">
+      <div id="pill-wrap" class="pill-wrap" data-state="idle">
+        <div class="pill-ring" aria-hidden="true"></div>
+        <button id="talk-pill" class="dictate-pill" type="button" data-state="idle" aria-pressed="false">
+          <span class="pill-mic" aria-hidden="true">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="9" y="2" width="6" height="12" rx="3"></rect>
+              <path d="M5 10a7 7 0 0 0 14 0"></path>
+              <line x1="12" y1="17" x2="12" y2="22"></line>
+            </svg>
+          </span>
+          <span id="pill-label" class="pill-label">Hold Space or Click to Talk</span>
+          <span class="wave" aria-hidden="true">
+            <span></span><span></span><span></span><span></span><span></span>
+          </span>
+          <span id="pill-progress" class="pill-progress" aria-hidden="true"></span>
+        </button>
+      </div>
+      <div id="status-line" class="status-line" data-kind="ready" role="status" aria-live="polite">
+        Ready - 100% local in your browser
+      </div>
+    </section>
 
-  <div class="grid">
-    <main>
-      <section class="card">
-        <h2>
-          <span>1. Dictate with your microphone</span>
-          <span class="meta" id="pcm-stats">16 kHz mono PCM idle</span>
-        </h2>
-        <div class="row" style="margin-bottom: 10px;">
-          <select id="stt-mode" style="flex:1; min-width:220px;" aria-label="Speech recognition mode">
-            <option value="browser-stt">Browser SpeechRecognition (no key required)</option>
-            <option value="deepgram-byok">Deepgram live WebSocket (AudioWorklet 16 kHz PCM + BYOK)</option>
-            <option value="openai-byok">OpenAI Whisper HTTPS (AudioWorklet 16 kHz WAV + BYOK)</option>
-            <option value="pcm-only">Local 16 kHz PCM mic check (no upload)</option>
-          </select>
-          <button id="mic-btn" class="btn btn-primary" type="button">Start dictation</button>
+    <section class="output-card" aria-label="Live dictation output">
+      <textarea id="output-text" class="output-area" aria-label="Dictated text" placeholder="Your words land here cleanly as you speak..."></textarea>
+      <div id="interim-line" class="interim-line" aria-live="polite"></div>
+      <div class="output-footer">
+        <span class="hint-text">Say "scratch that" to undo</span>
+        <div id="output-actions" class="output-actions" hidden>
+          <button id="undo-btn" class="quiet-btn" type="button">Undo</button>
+          <button id="copy-btn" class="quiet-btn primary" type="button">Copy</button>
         </div>
-        <div id="byok-row" class="field" hidden>
-          <label id="byok-label" for="byok-key">API key (stays in browser memory)</label>
-          <input id="byok-key" type="password" autocomplete="off" placeholder="Enter your key">
-        </div>
-        <div class="meter" aria-hidden="true"><div id="level-bar" class="meter-fill"></div></div>
-        <div id="interim-line" class="interim"></div>
-        <div id="status-line" class="status" data-kind="idle">Loading WASM engine...</div>
-      </section>
+      </div>
+    </section>
+  </main>
 
-      <section class="card">
-        <h2>
-          <span>2. Scratchpad (live output)</span>
-          <span class="meta" id="word-count">0 words</span>
-        </h2>
-        <textarea id="scratchpad" aria-label="Dictated output scratchpad" placeholder="Committed transcripts land here formatted by QuickDictate's real Rust engine."></textarea>
-        <div class="row" style="margin-top: 10px;">
-          <button id="copy-btn" class="btn btn-primary" type="button" disabled>Copy text</button>
-          <button id="undo-btn" class="btn" type="button" disabled>Scratch that (undo last)</button>
-          <button id="clear-btn" class="btn" type="button" disabled>Clear</button>
-        </div>
-        <div id="last-result" class="meta">No chunks committed yet.</div>
-      </section>
+  <div id="settings-backdrop" class="modal-backdrop" hidden>
+    <div id="settings-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+      <nav class="modal-nav" aria-label="Settings sections">
+        <button class="nav-item active" type="button" data-tab="application">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="3"></circle>
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 .99-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 .99 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51.99H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51.99Z"></path>
+          </svg>
+          <span>Application</span>
+        </button>
+        <button class="nav-item" type="button" data-tab="dictation">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="9" y="2" width="6" height="12" rx="3"></rect>
+            <path d="M5 10a7 7 0 0 0 14 0"></path>
+            <line x1="12" y1="17" x2="12" y2="22"></line>
+          </svg>
+          <span>Dictation</span>
+        </button>
+        <button class="nav-item" type="button" data-tab="vocabulary">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path>
+            <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2Z"></path>
+          </svg>
+          <span>Vocabulary</span>
+        </button>
+        <button class="nav-item" type="button" data-tab="history">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path>
+            <path d="M3 3v5h5"></path>
+            <path d="M12 7v5l4 2"></path>
+          </svg>
+          <span>History</span>
+        </button>
+      </nav>
 
-      <section class="card">
-        <h2><span>3. Feed raw transcript directly into WASM</span></h2>
-        <div class="chips" aria-label="Raw STT test inputs">
-          <button class="chip" type="button" data-sample="um i pushed the json api to github and super bass, clouded flyer handles tls">Fillers + dev terms + replacements</button>
-          <button class="chip" type="button" data-sample="uh wait i think we should ship friday, scratch that.">Trailing "scratch that"</button>
-          <button class="chip" type="button" data-sample="we decided to use typescript with vs code and chat gpt...">Ends mid-sentence (...)</button>
-          <button class="chip" type="button" data-sample="actually i meant monday morning">Continue sentence</button>
-        </div>
-        <textarea id="raw-input" aria-label="Raw transcript input" placeholder="Type or paste raw speech-to-text output to inspect the exact Rust output..."></textarea>
-        <div class="row" style="margin-top: 10px;">
-          <button id="commit-btn" class="btn btn-primary" type="button">Commit chunk to scratchpad</button>
-          <span id="preview-meta" class="meta"></span>
-        </div>
-        <div id="preview-output" class="preview">Formatted output appears here in real time.</div>
-      </section>
-
-      <section class="card">
-        <h2>
-          <span>4. Optional BYOK AI polish pass</span>
-          <span id="polish-eligibility" class="meta">Needs 24 to 8,000 characters.</span>
-        </h2>
-        <p class="meta" style="margin-bottom: 10px;">Builds the exact JSON request from Rust `polish::request_body` and validates the returned edit list with `polish::parse_reply` and `polish::apply_edits`.</p>
-        <div class="field">
-          <label for="polish-endpoint">OpenAI-compatible endpoint</label>
-          <input id="polish-endpoint" type="text" value="https://api.openai.com/v1/chat/completions">
-        </div>
-        <div class="row">
-          <div class="field" style="flex:1; min-width:160px;">
-            <label for="polish-model">Model</label>
-            <input id="polish-model" type="text" value="gpt-4.1-mini">
+      <div class="modal-main">
+        <div class="modal-header">
+          <div class="modal-title-wrap">
+            <svg class="modal-title-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="3"></circle>
+              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 .99-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 .99 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51.99H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51.99Z"></path>
+            </svg>
+            <div>
+              <h2 id="modal-title" class="modal-title">Application</h2>
+              <p id="modal-sub" class="modal-sub">Speech engine, local model status, and optional AI cleanup.</p>
+            </div>
           </div>
-          <div class="field" style="flex:1; min-width:180px;">
-            <label for="polish-key">API key (browser only)</label>
-            <input id="polish-key" type="password" autocomplete="off" placeholder="sk-...">
+          <button id="settings-close-btn" class="icon-btn" type="button" aria-label="Close settings">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <line x1="18" y1="6" x2="6" y2="18"></line>
+              <line x1="6" y1="6" x2="18" y2="18"></line>
+            </svg>
+          </button>
+        </div>
+
+        <div class="modal-body">
+          <!-- Tab: Application -->
+          <div id="tab-application" class="tab-panel" style="display:flex; flex-direction:column; gap:14px;">
+            <section class="settings-card">
+              <div class="settings-card-head">
+                <div class="settings-card-title">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <rect x="9" y="2" width="6" height="12" rx="3"></rect>
+                    <path d="M5 10a7 7 0 0 0 14 0"></path>
+                    <line x1="12" y1="17" x2="12" y2="22"></line>
+                  </svg>
+                  <span>Speech-to-text engine</span>
+                </div>
+                <span id="whisper-status-pill" class="status-pill">Not loaded yet</span>
+              </div>
+              <div class="field">
+                <label for="stt-engine">Active engine</label>
+                <select id="stt-engine" class="select">
+                  <option value="local-whisper">Local AI (Whisper, private, no key)</option>
+                  <option value="browser-stt">Browser Instant</option>
+                  <option value="deepgram-byok">Deepgram (BYOK)</option>
+                  <option value="openai-byok">OpenAI Whisper (BYOK)</option>
+                </select>
+              </div>
+              <div id="byok-wrap" class="field" hidden>
+                <label id="byok-label" for="byok-key">API key (stays in browser memory)</label>
+                <input id="byok-key" class="input" type="password" autocomplete="off" placeholder="Enter your key">
+              </div>
+              <div id="whisper-controls" class="inline-row">
+                <button id="whisper-preload-btn" class="btn" type="button">Download Whisper model</button>
+                <span id="whisper-detail" class="settings-desc">Cached locally after first load (whisper-tiny.en).</span>
+              </div>
+            </section>
+
+            <section class="settings-card">
+              <div class="settings-card-head">
+                <div class="settings-card-title">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M12 3l1.9 5.8a2 2 0 0 0 1.3 1.3L21 12l-5.8 1.9a2 2 0 0 0-1.3 1.3L12 21l-1.9-5.8a2 2 0 0 0-1.3-1.3L3 12l5.8-1.9a2 2 0 0 0 1.3-1.3Z"></path>
+                  </svg>
+                  <span>AI cleanup (optional BYOK)</span>
+                </div>
+              </div>
+              <p class="settings-desc">Runs QuickDictate's safety-checked edit-list prompt directly from your browser.</p>
+              <div class="field-row">
+                <div class="field">
+                  <label for="polish-endpoint">Endpoint</label>
+                  <input id="polish-endpoint" class="input" type="text" value="https://api.openai.com/v1/chat/completions">
+                </div>
+                <div class="field">
+                  <label for="polish-model">Model</label>
+                  <input id="polish-model" class="input" type="text" value="gpt-4.1-mini">
+                </div>
+              </div>
+              <div class="field">
+                <label for="polish-key">API key (browser only)</label>
+                <input id="polish-key" class="input" type="password" autocomplete="off" placeholder="sk-...">
+              </div>
+              <div class="inline-row">
+                <button id="polish-btn" class="btn btn-primary" type="button">Clean up current text</button>
+                <span id="polish-status" class="settings-desc"></span>
+              </div>
+            </section>
+          </div>
+
+          <!-- Tab: Dictation -->
+          <div id="tab-dictation" class="tab-panel" hidden style="display:flex; flex-direction:column; gap:14px;">
+            <section class="settings-card">
+              <div class="settings-card-title">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <circle cx="12" cy="12" r="10"></circle>
+                  <line x1="2" y1="12" x2="22" y2="12"></line>
+                  <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10Z"></path>
+                </svg>
+                <span>Language</span>
+              </div>
+              <div class="field">
+                <label for="opt-language">Spoken language</label>
+                <select id="opt-language" class="select">
+                  <option value="en-US">English (en-US)</option>
+                  <option value="auto">Auto detect</option>
+                  <option value="de">German (de)</option>
+                  <option value="pl">Polish (pl)</option>
+                  <option value="es">Spanish (es)</option>
+                  <option value="fr">French (fr)</option>
+                  <option value="ja">Japanese (ja)</option>
+                </select>
+              </div>
+            </section>
+
+            <section class="settings-card">
+              <div class="settings-card-title">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <polyline points="4 7 4 4 20 4 20 7"></polyline>
+                  <line x1="9" y1="20" x2="15" y2="20"></line>
+                  <line x1="12" y1="4" x2="12" y2="20"></line>
+                </svg>
+                <span>Formatting</span>
+              </div>
+              <div class="check-grid">
+                <label class="check-row"><input id="opt-auto-punct" type="checkbox" checked> Auto-punctuation</label>
+                <label class="check-row"><input id="opt-auto-space" type="checkbox" checked> Auto-spacing</label>
+                <label class="check-row"><input id="opt-auto-newline" type="checkbox"> New line after chunk</label>
+                <label class="check-row"><input id="opt-voice-commands" type="checkbox" checked> "Scratch that" voice command</label>
+              </div>
+            </section>
+          </div>
+
+          <!-- Tab: Vocabulary -->
+          <div id="tab-vocabulary" class="tab-panel" hidden style="display:flex; flex-direction:column; gap:14px;">
+            <section class="settings-card">
+              <div class="settings-card-head">
+                <div class="settings-card-title">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path>
+                    <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2Z"></path>
+                  </svg>
+                  <span>Term replacements</span>
+                </div>
+                <button id="vocab-reset-btn" class="btn" type="button">Reset defaults</button>
+              </div>
+              <p class="settings-desc">Misheard phrase to what QuickDictate types instead. Defaults loaded from QuickDictate's Rust core.</p>
+              <div id="vocab-list" class="vocab-list"></div>
+              <div class="vocab-add">
+                <input id="vocab-from" class="input" type="text" placeholder="misheard...">
+                <span class="vocab-arrow" aria-hidden="true">&rarr;</span>
+                <input id="vocab-to" class="input" type="text" placeholder="replace with...">
+                <button id="vocab-add-btn" class="btn" type="button">Add</button>
+              </div>
+            </section>
+          </div>
+
+          <!-- Tab: History -->
+          <div id="tab-history" class="tab-panel" hidden style="display:flex; flex-direction:column; gap:14px;">
+            <section class="settings-card">
+              <div class="settings-card-head">
+                <div class="settings-card-title">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path>
+                    <path d="M3 3v5h5"></path>
+                    <path d="M12 7v5l4 2"></path>
+                  </svg>
+                  <span>Recent dictations</span>
+                </div>
+                <button id="history-clear-btn" class="btn" type="button">Clear history</button>
+              </div>
+              <div id="history-list" class="history-list"></div>
+            </section>
           </div>
         </div>
-        <button id="polish-btn" class="btn" type="button">Run safety-checked polish pass</button>
-        <div id="polish-status" class="meta"></div>
-      </section>
-    </main>
 
-    <aside>
-      <section class="card">
-        <h2><span>Pipeline settings</span></h2>
-        <div class="field">
-          <label for="opt-language">Language (gates English filler and lone-i rules)</label>
-          <select id="opt-language">
-            <option value="en-US">en-US (English)</option>
-            <option value="auto">auto</option>
-            <option value="de">de (German: keeps "um")</option>
-            <option value="pl">pl (Polish: keeps "i")</option>
-            <option value="es">es (Spanish)</option>
-            <option value="fr">fr (French)</option>
-            <option value="ja">ja (Japanese)</option>
-          </select>
+        <div class="modal-footer">
+          <span id="wasm-meta" class="modal-footer-meta">Loading Rust formatting core...</span>
+          <button id="settings-done-btn" class="btn btn-primary" type="button">Done</button>
         </div>
-        <div class="checks">
-          <label class="check"><input id="opt-auto-punct" type="checkbox" checked> auto_punct</label>
-          <label class="check"><input id="opt-auto-space" type="checkbox" checked> auto_space</label>
-          <label class="check"><input id="opt-auto-newline" type="checkbox"> auto_newline</label>
-          <label class="check"><input id="opt-voice-commands" type="checkbox" checked> voice_commands</label>
-        </div>
-        <div class="field">
-          <label for="replacements-json">Text replacements (default map loaded from Rust core)</label>
-          <textarea id="replacements-json" class="mono" style="min-height: 210px;"></textarea>
-          <div id="replacements-status" class="meta"></div>
-        </div>
-      </section>
-
-      <section class="card">
-        <h2><span>Latency spans (no dictated text)</span></h2>
-        <pre id="spans-json" class="spans">null</pre>
-      </section>
-    </aside>
+      </div>
+    </div>
   </div>
-</div>
-<script type="module" src="./app.mjs"></script>
+
+  <script type="module" src="./app.mjs"></script>
 </body>
 </html>
