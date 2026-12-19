@@ -1,0 +1,257 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Try QuickDictate in your browser</title>
+<meta name="description" content="Run QuickDictate's real Rust text formatting, voice commands, polish validation, and latency span core directly in your browser.">
+<link rel="icon" href="../assets/icon-64.png" type="image/png">
+<style>
+  *, *::before, *::after { box-sizing: border-box; }
+  :root {
+    --bg: #0F1B30;
+    --surface: #16273F;
+    --surface-2: #1B2E4C;
+    --border: #2A3D5C;
+    --ink: #F7F9FC;
+    --muted: #93A2BC;
+    --faint: #64748B;
+    --coral: #D46662;
+    --coral-dim: #C0504D;
+    --azure: #2E7DF6;
+    --azure-dim: #2665CC;
+    --green: #38B58A;
+    --font-display: -apple-system, "Segoe UI Semibold", "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+    --font-body: -apple-system, "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+    --font-mono: ui-monospace, "Cascadia Code", "SF Mono", Consolas, Menlo, monospace;
+  }
+  html, body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--font-body);
+    line-height: 1.5;
+  }
+  body {
+    background-image:
+      radial-gradient(ellipse 900px 420px at 10% -10%, rgba(46,125,246,0.16), transparent 60%),
+      radial-gradient(ellipse 700px 420px at 100% 0%, rgba(192,80,77,0.11), transparent 55%),
+      linear-gradient(var(--bg), var(--bg));
+    min-height: 100vh;
+  }
+  a { color: inherit; }
+  .wrap { max-width: 1120px; margin: 0 auto; padding: 20px 20px 56px; }
+  header {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 16px; flex-wrap: wrap; padding-bottom: 18px; border-bottom: 1px solid var(--border);
+  }
+  .brand { display: flex; align-items: center; gap: 10px; text-decoration: none; font-weight: 800; font-size: 1.08rem; }
+  .brand img { width: 28px; height: 28px; }
+  .header-right { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .badge {
+    font-family: var(--font-mono); font-size: 0.78rem; padding: 5px 10px;
+    border-radius: 999px; border: 1px solid var(--border); background: var(--surface); color: var(--muted);
+  }
+  .badge[data-ready="true"] { color: #8CE2C3; border-color: rgba(56,181,138,0.45); }
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+    border-radius: 8px; border: 1px solid var(--border); background: var(--surface-2);
+    color: var(--ink); padding: 9px 15px; font-weight: 600; font-size: 0.92rem;
+    cursor: pointer; text-decoration: none; transition: 0.15s ease;
+  }
+  .btn:hover:not(:disabled) { border-color: var(--azure); }
+  .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+  .btn-primary { background: var(--azure); border-color: var(--azure); color: #fff; }
+  .btn-primary:hover:not(:disabled) { background: var(--azure-dim); }
+  .btn-coral { background: var(--coral-dim); border-color: var(--coral-dim); color: #fff; }
+  .btn-coral:hover:not(:disabled) { background: var(--coral); }
+  .btn.recording { background: var(--coral); border-color: var(--coral); animation: pulse 1.2s infinite; }
+  @keyframes pulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(212,102,98,0.45); } 50% { box-shadow: 0 0 0 8px rgba(212,102,98,0); } }
+
+  .intro { padding: 24px 0 18px; }
+  .intro h1 { font-family: var(--font-display); font-size: clamp(1.6rem, 3.2vw, 2.2rem); margin: 0 0 8px; }
+  .intro p { color: var(--muted); margin: 0; max-width: 72ch; font-size: 0.98rem; }
+
+  .grid { display: grid; grid-template-columns: 1.25fr 0.75fr; gap: 18px; align-items: start; }
+  @media (max-width: 880px) { .grid { grid-template-columns: 1fr; } }
+
+  .card {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+    padding: 18px; margin-bottom: 18px;
+  }
+  .card h2 { font-size: 1rem; margin: 0 0 12px; letter-spacing: -0.01em; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .field { display: flex; flex-direction: column; gap: 6px; margin-bottom: 12px; }
+  label { font-size: 0.85rem; color: var(--muted); }
+  input[type="text"], input[type="password"], select, textarea {
+    width: 100%; background: var(--bg); color: var(--ink); border: 1px solid var(--border);
+    border-radius: 8px; padding: 9px 11px; font-family: var(--font-body); font-size: 0.94rem;
+  }
+  textarea { resize: vertical; min-height: 88px; }
+  textarea.mono { font-family: var(--font-mono); font-size: 0.82rem; }
+  #scratchpad { min-height: 170px; font-size: 1rem; line-height: 1.6; }
+
+  .status {
+    font-size: 0.88rem; color: var(--muted); padding: 8px 11px; border-radius: 8px;
+    background: var(--bg); border: 1px solid var(--border); margin-top: 10px;
+  }
+  .status[data-kind="live"] { color: #8CE2C3; border-color: rgba(56,181,138,0.45); }
+  .status[data-kind="error"] { color: #FCA5A5; border-color: rgba(212,102,98,0.6); }
+  .meter { height: 6px; background: var(--bg); border-radius: 999px; overflow: hidden; margin-top: 10px; border: 1px solid var(--border); }
+  .meter-fill { height: 100%; width: 0%; background: linear-gradient(90deg, var(--azure), var(--green)); transition: width 0.08s linear; }
+  .meta { font-family: var(--font-mono); font-size: 0.78rem; color: var(--muted); margin-top: 6px; }
+  .interim { font-size: 0.88rem; color: var(--azure); min-height: 1.2em; margin-top: 8px; }
+  .preview {
+    background: var(--bg); border: 1px dashed var(--border); border-radius: 8px;
+    padding: 10px 12px; font-size: 0.95rem; min-height: 44px; white-space: pre-wrap; margin-top: 8px;
+  }
+  .chips { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
+  .chip {
+    background: var(--surface-2); border: 1px solid var(--border); color: var(--muted);
+    border-radius: 999px; padding: 4px 10px; font-size: 0.78rem; cursor: pointer;
+  }
+  .chip:hover { color: var(--ink); border-color: var(--azure); }
+  .checks { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 12px; }
+  .check { display: flex; align-items: center; gap: 8px; font-size: 0.88rem; color: var(--ink); cursor: pointer; }
+  pre.spans {
+    margin: 0; background: var(--bg); border: 1px solid var(--border); border-radius: 8px;
+    padding: 10px 12px; font-family: var(--font-mono); font-size: 0.76rem; color: var(--muted); overflow-x: auto;
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <a class="brand" href="../">
+      <img src="../assets/icon-64.png" alt="">
+      <span>QuickDictate in the browser</span>
+    </a>
+    <div class="header-right">
+      <span id="wasm-badge" class="badge">Loading Rust WASM core...</span>
+      <a class="btn btn-coral" href="https://github.com/LunarWerxs/QuickDictate/releases/latest/download/quickdictate.exe" download>Download Windows app</a>
+    </div>
+  </header>
+
+  <section class="intro">
+    <h1>Test the real QuickDictate core before installing.</h1>
+    <p>This page runs the same Rust text formatter, replacement rules, voice-command detector ("scratch that"), polish edit-list validator, and latency span schema compiled to WebAssembly. No account, no server proxy, no dummy responses.</p>
+  </section>
+
+  <div class="grid">
+    <main>
+      <section class="card">
+        <h2>
+          <span>1. Dictate with your microphone</span>
+          <span class="meta" id="pcm-stats">16 kHz mono PCM idle</span>
+        </h2>
+        <div class="row" style="margin-bottom: 10px;">
+          <select id="stt-mode" style="flex:1; min-width:220px;" aria-label="Speech recognition mode">
+            <option value="browser-stt">Browser SpeechRecognition (no key required)</option>
+            <option value="deepgram-byok">Deepgram live WebSocket (AudioWorklet 16 kHz PCM + BYOK)</option>
+            <option value="openai-byok">OpenAI Whisper HTTPS (AudioWorklet 16 kHz WAV + BYOK)</option>
+            <option value="pcm-only">Local 16 kHz PCM mic check (no upload)</option>
+          </select>
+          <button id="mic-btn" class="btn btn-primary" type="button">Start dictation</button>
+        </div>
+        <div id="byok-row" class="field" hidden>
+          <label id="byok-label" for="byok-key">API key (stays in browser memory)</label>
+          <input id="byok-key" type="password" autocomplete="off" placeholder="Enter your key">
+        </div>
+        <div class="meter" aria-hidden="true"><div id="level-bar" class="meter-fill"></div></div>
+        <div id="interim-line" class="interim"></div>
+        <div id="status-line" class="status" data-kind="idle">Loading WASM engine...</div>
+      </section>
+
+      <section class="card">
+        <h2>
+          <span>2. Scratchpad (live output)</span>
+          <span class="meta" id="word-count">0 words</span>
+        </h2>
+        <textarea id="scratchpad" aria-label="Dictated output scratchpad" placeholder="Committed transcripts land here formatted by QuickDictate's real Rust engine."></textarea>
+        <div class="row" style="margin-top: 10px;">
+          <button id="copy-btn" class="btn btn-primary" type="button" disabled>Copy text</button>
+          <button id="undo-btn" class="btn" type="button" disabled>Scratch that (undo last)</button>
+          <button id="clear-btn" class="btn" type="button" disabled>Clear</button>
+        </div>
+        <div id="last-result" class="meta">No chunks committed yet.</div>
+      </section>
+
+      <section class="card">
+        <h2><span>3. Feed raw transcript directly into WASM</span></h2>
+        <div class="chips" aria-label="Raw STT test inputs">
+          <button class="chip" type="button" data-sample="um i pushed the json api to github and super bass, clouded flyer handles tls">Fillers + dev terms + replacements</button>
+          <button class="chip" type="button" data-sample="uh wait i think we should ship friday, scratch that.">Trailing "scratch that"</button>
+          <button class="chip" type="button" data-sample="we decided to use typescript with vs code and chat gpt...">Ends mid-sentence (...)</button>
+          <button class="chip" type="button" data-sample="actually i meant monday morning">Continue sentence</button>
+        </div>
+        <textarea id="raw-input" aria-label="Raw transcript input" placeholder="Type or paste raw speech-to-text output to inspect the exact Rust output..."></textarea>
+        <div class="row" style="margin-top: 10px;">
+          <button id="commit-btn" class="btn btn-primary" type="button">Commit chunk to scratchpad</button>
+          <span id="preview-meta" class="meta"></span>
+        </div>
+        <div id="preview-output" class="preview">Formatted output appears here in real time.</div>
+      </section>
+
+      <section class="card">
+        <h2>
+          <span>4. Optional BYOK AI polish pass</span>
+          <span id="polish-eligibility" class="meta">Needs 24 to 8,000 characters.</span>
+        </h2>
+        <p class="meta" style="margin-bottom: 10px;">Builds the exact JSON request from Rust `polish::request_body` and validates the returned edit list with `polish::parse_reply` and `polish::apply_edits`.</p>
+        <div class="field">
+          <label for="polish-endpoint">OpenAI-compatible endpoint</label>
+          <input id="polish-endpoint" type="text" value="https://api.openai.com/v1/chat/completions">
+        </div>
+        <div class="row">
+          <div class="field" style="flex:1; min-width:160px;">
+            <label for="polish-model">Model</label>
+            <input id="polish-model" type="text" value="gpt-4.1-mini">
+          </div>
+          <div class="field" style="flex:1; min-width:180px;">
+            <label for="polish-key">API key (browser only)</label>
+            <input id="polish-key" type="password" autocomplete="off" placeholder="sk-...">
+          </div>
+        </div>
+        <button id="polish-btn" class="btn" type="button">Run safety-checked polish pass</button>
+        <div id="polish-status" class="meta"></div>
+      </section>
+    </main>
+
+    <aside>
+      <section class="card">
+        <h2><span>Pipeline settings</span></h2>
+        <div class="field">
+          <label for="opt-language">Language (gates English filler and lone-i rules)</label>
+          <select id="opt-language">
+            <option value="en-US">en-US (English)</option>
+            <option value="auto">auto</option>
+            <option value="de">de (German: keeps "um")</option>
+            <option value="pl">pl (Polish: keeps "i")</option>
+            <option value="es">es (Spanish)</option>
+            <option value="fr">fr (French)</option>
+            <option value="ja">ja (Japanese)</option>
+          </select>
+        </div>
+        <div class="checks">
+          <label class="check"><input id="opt-auto-punct" type="checkbox" checked> auto_punct</label>
+          <label class="check"><input id="opt-auto-space" type="checkbox" checked> auto_space</label>
+          <label class="check"><input id="opt-auto-newline" type="checkbox"> auto_newline</label>
+          <label class="check"><input id="opt-voice-commands" type="checkbox" checked> voice_commands</label>
+        </div>
+        <div class="field">
+          <label for="replacements-json">Text replacements (default map loaded from Rust core)</label>
+          <textarea id="replacements-json" class="mono" style="min-height: 210px;"></textarea>
+          <div id="replacements-status" class="meta"></div>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2><span>Latency spans (no dictated text)</span></h2>
+        <pre id="spans-json" class="spans">null</pre>
+      </section>
+    </aside>
+  </div>
+</div>
+<script type="module" src="./app.mjs"></script>
+</body>
+</html>
