@@ -2,13 +2,14 @@
  * Offline Whisper worker for QuickDictate in the browser.
  *
  * Loads @huggingface/transformers from a pinned jsDelivr ESM build, runs
- * onnx-community/whisper-tiny.en with WebGPU when available (falling back to
+ * onnx-community/whisper-base.en with WebGPU when available (falling back to
  * quantized WASM), and caches model weights via the browser Cache API.
  */
 
 import { env, pipeline } from 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.5.1';
 
-const MODEL_ID = 'onnx-community/whisper-tiny.en';
+const MODEL_ID = 'onnx-community/whisper-base.en';
+const SILENCE_RMS_THRESHOLD = 0.005;
 
 // Always fetch from Hugging Face Hub and cache locally in browser Cache API.
 env.allowLocalModels = false;
@@ -88,7 +89,7 @@ async function detectWebGpu() {
 async function createPipeline(device) {
   const dtype =
     device === 'webgpu'
-      ? { encoder_model: 'fp32', decoder_model_merged: 'q4' }
+      ? { encoder_model: 'fp32', decoder_model_merged: 'fp32' }
       : { encoder_model: 'q8', decoder_model_merged: 'q8' };
 
   return pipeline('automatic-speech-recognition', MODEL_ID, {
@@ -96,6 +97,61 @@ async function createPipeline(device) {
     dtype,
     progress_callback: makeProgressCallback(),
   });
+}
+
+function computeRms(samples) {
+  if (!samples || !samples.length) return 0;
+  let sum = 0;
+  for (let i = 0; i < samples.length; i++) {
+    const v = samples[i];
+    sum += v * v;
+  }
+  return Math.sqrt(sum / samples.length);
+}
+
+function normalizeToken(word) {
+  return word.toLowerCase().replace(/^[^a-z0-9]+|[^a-z0-9]+$/g, '');
+}
+
+/**
+ * Guard against Whisper decoder repetition loops by collapsing consecutive
+ * runs of 3+ identical n-gram phrases (1 to 8 words).
+ */
+function collapseRepeatedPhrases(raw) {
+  const text = (raw || '').trim();
+  if (!text) return '';
+  const tokens = text.split(/\s+/);
+  const norm = tokens.map(normalizeToken);
+
+  const out = [];
+  const outNorm = [];
+
+  for (let i = 0; i < tokens.length; i++) {
+    out.push(tokens[i]);
+    outNorm.push(norm[i]);
+
+    for (let n = Math.min(8, Math.floor(outNorm.length / 3)); n >= 1; n--) {
+      const len = outNorm.length;
+      let match = true;
+      for (let k = 0; k < n; k++) {
+        const a = outNorm[len - n + k];
+        const b = outNorm[len - 2 * n + k];
+        const c = outNorm[len - 3 * n + k];
+        if (!a || a !== b || b !== c) {
+          match = false;
+          break;
+        }
+      }
+      if (match) {
+        // Trim back to a single occurrence of the repeated phrase.
+        out.length = len - 2 * n;
+        outNorm.length = len - 2 * n;
+        break;
+      }
+    }
+  }
+
+  return out.join(' ').trim();
 }
 
 async function ensureLoaded() {
@@ -160,7 +216,7 @@ self.addEventListener('message', async (event) => {
     try {
       await ensureLoaded();
       const audio = msg.audio instanceof Float32Array ? msg.audio : new Float32Array(msg.audio);
-      if (!audio.length) {
+      if (!audio.length || computeRms(audio) < SILENCE_RMS_THRESHOLD) {
         self.postMessage({ type: 'result', id, text: '', elapsedMs: 0, device: activeDevice });
         return;
       }
@@ -170,9 +226,13 @@ self.addEventListener('message', async (event) => {
         chunk_length_s: 30,
         stride_length_s: 5,
         return_timestamps: false,
+        no_repeat_ngram_size: 3,
+        repetition_penalty: 1.1,
+        temperature: 0,
       });
       const elapsedMs = Math.round(performance.now() - t0);
-      const text = out && typeof out.text === 'string' ? out.text.trim() : '';
+      const rawText = out && typeof out.text === 'string' ? out.text.trim() : '';
+      const text = collapseRepeatedPhrases(rawText);
       self.postMessage({ type: 'result', id, text, elapsedMs, device: activeDevice });
     } catch (err) {
       self.postMessage({

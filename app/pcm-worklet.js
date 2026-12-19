@@ -22,11 +22,20 @@ class Pcm16WorkletProcessor extends AudioWorkletProcessor {
     const ch = input[0];
 
     while (this.phase < ch.length) {
-      const idx = Math.floor(this.phase);
-      const frac = this.phase - idx;
-      const s0 = ch[idx];
-      const s1 = idx + 1 < ch.length ? ch[idx + 1] : s0;
-      const sample = s0 + (s1 - s0) * frac;
+      let sample;
+      if (this.ratio === 1) {
+        sample = ch[Math.floor(this.phase)];
+      } else {
+        const start = Math.floor(this.phase);
+        const end = Math.min(ch.length, Math.max(start + 1, Math.floor(this.phase + this.ratio)));
+        let sum = 0;
+        let count = 0;
+        for (let i = start; i < end; i++) {
+          sum += ch[i];
+          count += 1;
+        }
+        sample = count > 0 ? sum / count : ch[start];
+      }
 
       const clamped = Math.max(-1, Math.min(1, sample));
       this.energySum += clamped * clamped;

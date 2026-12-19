@@ -49,6 +49,10 @@ const state = {
   ws: null,
   // Browser SpeechRecognition
   recognition: null,
+  livePreviewActive: false,
+  livePreviewToken: 0,
+  livePreviewFinals: [],
+  livePreviewInterim: '',
   // Offline Whisper worker
   whisperWorker: null,
   whisperState: 'idle', // 'idle' | 'loading' | 'ready' | 'error'
@@ -208,6 +212,32 @@ function renderOutput() {
   $('output-text').value = text;
   const hasText = text.trim().length > 0;
   $('output-actions').hidden = !hasText;
+}
+
+function renderLivePreview() {
+  const base = state.chunks.map((c) => c.processed).join('');
+  const parts = [];
+  for (const seg of state.livePreviewFinals) {
+    const clean = seg.trim();
+    if (clean) parts.push(clean);
+  }
+  const interim = state.livePreviewInterim.trim();
+  if (interim) parts.push(interim);
+  const preview = parts.join(' ').replace(/\s+/g, ' ').trim();
+  if (!preview) {
+    renderOutput();
+    return;
+  }
+  const sep = base && !/\s$/.test(base) ? ' ' : '';
+  $('output-text').value = `${base}${sep}${preview}`;
+  $('output-actions').hidden = false;
+}
+
+function clearLivePreview() {
+  state.livePreviewToken += 1;
+  state.livePreviewActive = false;
+  state.livePreviewFinals = [];
+  state.livePreviewInterim = '';
 }
 
 function commitTranscript(rawText, engineLabel) {
@@ -463,7 +493,7 @@ function updateWhisperUi() {
     pill.dataset.kind = '';
     btn.disabled = true;
     btn.textContent = `Loading ${state.whisperProgress}%...`;
-    detail.textContent = 'Downloading whisper-tiny.en (cached after first run).';
+    detail.textContent = 'Downloading whisper-base.en (cached after first run).';
     setPillProgress(state.whisperProgress, true);
   } else if (state.whisperState === 'error') {
     pill.textContent = 'Load failed';
@@ -587,7 +617,12 @@ async function startMicPcmCapture(onPcmFrame) {
       autoGainControl: true,
     },
   });
-  const ctx = new AudioContext();
+  let ctx;
+  try {
+    ctx = new AudioContext({ sampleRate: 16000 });
+  } catch {
+    ctx = new AudioContext();
+  }
   await ctx.audioWorklet.addModule('./pcm-worklet.js');
   const source = ctx.createMediaStreamSource(stream);
   const worklet = new AudioWorkletNode(ctx, 'qd-pcm16-processor', {
@@ -697,6 +732,60 @@ async function startBrowserStt(isFallback = false) {
   return true;
 }
 
+function startLivePreviewRecognition() {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) return false;
+
+  clearLivePreview();
+  const token = state.livePreviewToken;
+  state.livePreviewActive = true;
+
+  try {
+    const recognition = new SR();
+    recognition.continuous = true;
+    recognition.interimResults = true;
+    const lang = $('opt-language').value;
+    recognition.lang = lang && lang !== 'auto' ? lang : 'en-US';
+
+    recognition.onresult = (event) => {
+      if (token !== state.livePreviewToken || !state.recording) return;
+      let interim = '';
+      for (let i = event.resultIndex; i < event.results.length; i++) {
+        const res = event.results[i];
+        const text = res[0] ? res[0].transcript : '';
+        if (res.isFinal) {
+          if (text.trim()) state.livePreviewFinals.push(text.trim());
+        } else {
+          interim += text;
+        }
+      }
+      state.livePreviewInterim = interim;
+      renderLivePreview();
+    };
+
+    recognition.onerror = () => {
+      // Non-fatal: Whisper PCM capture continues uninterrupted.
+    };
+
+    recognition.onend = () => {
+      if (token === state.livePreviewToken && state.recording && state.activeEngineMode === 'local-whisper') {
+        try {
+          recognition.start();
+        } catch {
+          // Ignore restart race when stopping.
+        }
+      }
+    };
+
+    state.recognition = recognition;
+    recognition.start();
+    return true;
+  } catch {
+    clearLivePreview();
+    return false;
+  }
+}
+
 async function startDeepgramByok() {
   const key = $('byok-key').value.trim();
   if (!key) {
@@ -782,6 +871,8 @@ async function startPcmSession(providerTag) {
 
 async function flushLocalWhisper() {
   if (!state.pcmChunks.length) {
+    clearLivePreview();
+    renderOutput();
     setStatus(idleStatusText(), 'ready');
     return;
   }
@@ -792,13 +883,17 @@ async function flushLocalWhisper() {
   try {
     const audio = pcm16ChunksToFloat32(state.pcmChunks);
     const result = await transcribeWithWhisper(audio);
+    clearLivePreview();
     if (result.text) {
       commitTranscript(result.text, `Whisper (${result.device || 'local'})`);
       setStatus(`Ready - 100% local in your browser (${result.elapsedMs} ms)`, 'ready');
     } else {
+      renderOutput();
       setStatus(idleStatusText(), 'ready');
     }
   } catch (err) {
+    clearLivePreview();
+    renderOutput();
     setStatus(`Whisper error: ${err.message}`, 'error');
   } finally {
     state.busy = false;
@@ -863,7 +958,10 @@ async function startSession() {
   if (chosen === 'local-whisper') {
     if (state.whisperState === 'ready') {
       ok = await startPcmSession('local-whisper');
-      if (ok) setStatus('Listening...', 'live');
+      if (ok) {
+        startLivePreviewRecognition();
+        setStatus('Listening...', 'live');
+      }
     } else {
       // Zero dead wait: start warming Whisper in background immediately.
       startWhisperWarmup();
@@ -923,6 +1021,7 @@ async function stopSession() {
   }
 
   if (state.recognition) {
+    state.livePreviewToken += 1;
     const rec = state.recognition;
     state.recognition = null;
     try {
@@ -1101,7 +1200,11 @@ async function init() {
   try {
     const engine = await loadQuickDictateEngine('./quickdictate_web.wasm');
     state.engine = engine;
-    const defaults = engine.defaultReplacements() || {};
+    const defaults = {
+      ...(engine.defaultReplacements() || {}),
+      superbase: 'Supabase',
+      Superbase: 'Supabase',
+    };
     state.defaultVocab = Object.entries(defaults).map(([from, to]) => ({ from, to }));
 
     if (saved.vocab && typeof saved.vocab === 'object') {
