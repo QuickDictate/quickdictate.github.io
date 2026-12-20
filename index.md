@@ -22,7 +22,7 @@ QuickDictate is a Windows 10/11 x64 tray app for voice dictation. Hold `F13` or 
 
 | Tool | Cloud BYOK engines | Local offline models | Key stacking and per-app profiles | Pricing |
 | --- | --- | --- | --- | --- |
-| QuickDictate | 6 providers | 3 models (Cohere, Whisper, Parakeet) | Yes | Free personal; work US$19.99 once or US$1.99/mo |
+| QuickDictate | 6 providers | 3 models (Cohere, Whisper, Parakeet) | Yes | Free personal; work US$19.99/yr or US$1.99/mo |
 | Windows Voice Access | No (Windows speech only) | Windows speech only | No | Free in Windows 11 |
 | Talon Voice | No | Built-in command focus | No cloud key stacking | Free, donation-supported |
 | Dragon Professional | No | Proprietary Windows engine | No cloud BYOK | Paid license (pricing on request) |
@@ -31,7 +31,7 @@ QuickDictate is a Windows 10/11 x64 tray app for voice dictation. Hold `F13` or 
 ## Pricing and licensing
 
 - **Personal and qualified non-profit use:** Free under the Proprietary License, with no subscription and no QuickDictate account.
-- **Commercial, business, and government use:** US$19.99 once or US$1.99/month per Windows installation.
+- **Commercial, business, and government use:** subscription, US$19.99/year or US$1.99/month per Windows installation (must remain active to continue commercial use).
 - **Privacy:** Local audio never leaves the PC. Cloud audio goes only to the chosen provider on your own key.
 
 ## Links

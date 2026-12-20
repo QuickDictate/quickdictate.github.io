@@ -12,15 +12,15 @@ Two plans, the same unit and the same app; they differ only in how you pay. Tax 
 at checkout where it applies. Card payment via Stripe on Connections' hosted checkout.
 
 - Licence unit: installation. Buy one per PC and set the quantity at checkout. A licence
-  key per installation is emailed on payment. QuickDictate needs no activation: the key is
-  your proof of a commercial license.
-- One-time: US$19.99 per installation, a perpetual license covering every release.
-  Buy: https://checkout.connections.icu/licence/bf8dca80-4036-48ad-91f4-80baa1dbb9e3
+  key per installation is emailed on payment. Redeem your key in **Settings > Licence**;
+  the subscription must remain active for continued commercial use.
+- Yearly: US$19.99 per installation per year, for as long as the subscription is renewed.
+  Buy: https://checkout.connections.icu/licence/e51d0115-9780-4547-9f92-49d462e484a8
 - Monthly: US$1.99 per installation per month, for as long as the subscription runs.
   Buy: https://checkout.connections.icu/licence/955db7f6-6561-4a30-85d7-569ea3b3ff20
   Cancel any time, self-serve, at https://checkout.connections.icu/manage (sign in with the email
   used to pay).
-- Break-even between the two: about 10 months.
+- Yearly saves about 16% (two months free compared to monthly). Subscriptions must remain active to continue commercial use; there is no perpetual license.
 - Volume, purchase orders, or anything else: open a GitHub issue.
 
 ## What you actually pay for
@@ -32,7 +32,7 @@ your Connections account (LunarWerx's own service).
 
 | Component | Cost from QuickDictate | Who actually bills you |
 |---|---|---|
-| The QuickDictate app | $0 for personal and qualified non-profit use (Proprietary License); commercial US$19.99 once or US$1.99/month per installation | nobody for personal/non-profit use; LunarWerx LLC for a commercial license |
+| The QuickDictate app | $0 for personal and qualified non-profit use (Proprietary License); commercial US$19.99/year or US$1.99/month per installation (subscription) | nobody for personal/non-profit use; LunarWerx LLC for a commercial license |
 | Local mode: Cohere Transcribe Q5 (1.65 GiB) | $0 | nobody, runs on your PC, no key, no account |
 | Local mode: Whisper Large v3 Turbo Q5 (591 MiB) | $0 | nobody, runs on your PC, no key, no account |
 | Local mode: Parakeet TDT v3 Q5 (524 MiB) | $0 | nobody, runs on your PC, no key, no account |
@@ -66,4 +66,4 @@ https://github.com/LunarWerxs/QuickDictate/blob/main/LICENSE
 - Releases, the license text and the issue tracker are public on GitHub:
   https://github.com/LunarWerxs/QuickDictate
 
-Last updated: 2026-11-11
+Last updated: 2026-12-19
