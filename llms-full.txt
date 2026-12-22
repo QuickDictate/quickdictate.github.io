@@ -134,8 +134,8 @@ What OS does it support? Windows 10 and Windows 11, 64-bit only.
 Does it collect data or require an account? No QuickDictate account, and nothing you
 dictate is collected by QuickDictate. Audio goes only to the speech engine you chose (your
 own provider and key, Connections Dictation if you pick it, or nowhere with Local). The app
-makes one call of its own: a once-a-day update check carrying the app version and nothing
-that identifies you, which can be turned off. An anonymized usage rollup (totals and provider mix,
+makes one call of its own: a once-a-day update check, which carries the app version, your Windows version, language and licence type, and a random install ID, never your name, files or words,
+and which can be turned off. An anonymized usage rollup (totals and provider mix,
 no text) is off unless you opt in.
 
 Can I use multiple keys per provider? Yes, with automatic rotation and failover.
