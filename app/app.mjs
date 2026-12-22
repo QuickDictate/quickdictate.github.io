@@ -250,6 +250,14 @@ function resetWave() {
   }
 }
 
+// Whisper and the text cleanup run in the page, but the live preview (and the first press,
+// while Whisper loads) uses the browser's own speech service, which may send audio away.
+function readyText() {
+  return browserSpeechAvailable()
+    ? 'Ready. Your browser\u2019s speech service may hear you first.'
+    : 'Ready. Speech is turned into text in this page.';
+}
+
 function idleStatusText() {
   const mode = $('stt-engine').value;
   if (EMBED && mode === 'local-whisper' && state.whisperState !== 'loading') {
@@ -258,17 +266,17 @@ function idleStatusText() {
   if (mode === 'local-whisper') {
     if (state.whisperState === 'ready') {
       const dev = state.whisperDevice === 'webgpu' ? 'WebGPU' : 'WASM';
-      return `Ready - 100% local in your browser (${dev})`;
+      return `${readyText()} Whisper is loaded (${dev}).`;
     }
     if (state.whisperState === 'loading') {
       return `Warming up local Whisper (${state.whisperProgress}%)`;
     }
-    return 'Ready - 100% local in your browser';
+    return readyText();
   }
   if (mode === 'browser-stt') return 'Ready - Browser Instant';
   if (mode === 'deepgram-byok') return 'Ready - Deepgram (BYOK)';
   if (mode === 'openai-byok') return 'Ready - OpenAI Whisper (BYOK)';
-  return 'Ready - 100% local in your browser';
+  return readyText();
 }
 
 function getReplacementsMap() {
@@ -577,7 +585,7 @@ function updateWhisperUi() {
     pill.dataset.kind = 'ready';
     btn.disabled = true;
     btn.textContent = 'Whisper ready';
-    detail.textContent = 'Running 100% locally from browser cache.';
+    detail.textContent = 'Whisper runs in this page, from the browser cache.';
     setPillProgress(100, false);
   } else if (state.whisperState === 'loading') {
     pill.textContent = `Loading ${state.whisperProgress}%`;
@@ -979,7 +987,7 @@ async function flushLocalWhisper() {
     clearLivePreview();
     if (result.text) {
       commitTranscript(result.text, `Whisper (${result.device || 'local'})`);
-      setStatus(`Ready - 100% local in your browser (${result.elapsedMs} ms)`, 'ready');
+      setStatus(`Transcribed by Whisper in this page (${result.elapsedMs} ms)`, 'ready');
     } else {
       renderOutput();
       setStatus(idleStatusText(), 'ready');

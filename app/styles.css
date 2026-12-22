@@ -194,7 +194,7 @@ button, input, select, textarea {
 .pill-ring {
   position: absolute;
   inset: -8px;
-  border-radius: 999px;
+  border-radius: 20px;
   border: 2px solid var(--accent);
   opacity: 0;
   transform: scale(0.96);
@@ -224,7 +224,7 @@ button, input, select, textarea {
   min-width: 290px;
   height: 60px;
   padding: 0 26px;
-  border-radius: 999px;
+  border-radius: 14px;
   border: 1px solid #3a3a42;
   background: var(--card);
   color: var(--ink);
@@ -456,7 +456,7 @@ button, input, select, textarea {
 .say-line {
   padding: 8px 14px;
   border: 1px solid var(--border);
-  border-radius: 999px;
+  border-radius: 8px;
   background: var(--card);
   color: var(--ink);
   font-size: 0.9rem;
@@ -947,9 +947,9 @@ button, input, select, textarea {
 
 /* ---------- Embedded demo: four windows, one cursor (QuickDictate home page) ---------- */
 @font-face {
-  font-family: "Google Sans Flex Rounded";
-  src: url("../fonts/google-sans-flex-rounded.woff2") format("woff2");
-  font-weight: 400 900;
+  font-family: "Google Sans Flex";
+  src: url("../fonts/google-sans-flex.woff2") format("woff2");
+  font-weight: 400 700;
   font-display: swap;
 }
 
@@ -962,7 +962,7 @@ body.is-embed {
   min-height: 0;
   overflow: hidden;
   background: transparent;
-  font-family: "Google Sans Flex Rounded", var(--font);
+  font-family: "Google Sans Flex", var(--font);
 }
 
 html:has(body.is-embed) {
@@ -999,7 +999,7 @@ body.is-embed .desk {
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  border-radius: 14px;
+  border-radius: 10px;
   background: #fff;
   color: #17233a;
   cursor: text;
@@ -1060,7 +1060,7 @@ body.is-embed .desk {
   align-self: flex-start;
   margin: 10px 14px 6px;
   padding: 6px 12px;
-  border-radius: 12px 12px 12px 3px;
+  border-radius: 8px;
   background: #e9eef6;
   font-size: 0.95rem;
 }
@@ -1106,8 +1106,9 @@ body.is-embed .dictate-pill {
   border-color: transparent;
   background: var(--coral-fill);
   color: #fff;
-  font-size: 1.14rem;
-  font-weight: 700;
+  border-radius: 12px;
+  font-size: 1.1rem;
+  font-weight: 600;
   box-shadow: none;
 }
 
@@ -1119,6 +1120,7 @@ body.is-embed .dictate-pill[data-state="listening"] .pill-mic { background: #fff
 body.is-embed .wave span, body.is-embed .dictate-pill[data-state] .wave span { background: rgba(255, 255, 255, 0.8); }
 body.is-embed .pill-ring { display: none; }
 body.is-embed .pill-progress { background: #fff; }
+body.is-embed .quiet-btn { border-radius: 8px; }
 body.is-embed .status-line { max-width: 364px; font-size: 0.92rem; color: var(--muted); }
 body.is-embed .status-line[data-kind="error"] { color: #ffa9a3; }
 
@@ -1135,7 +1137,7 @@ body.is-embed .say-line:hover, body.is-embed .quiet-btn:hover, body.is-embed .sa
   border-color: #5a76a8;
 }
 
-body.is-embed .say-line { font-size: 0.98rem; }
+body.is-embed .say-line { font-size: 0.98rem; border-radius: 8px; }
 
 body.is-embed .say-input {
   border-color: var(--navy-line);
