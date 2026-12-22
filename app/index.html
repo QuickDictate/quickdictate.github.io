@@ -37,18 +37,43 @@
   </header>
 
   <main class="stage">
-    <div class="embed-bar">
-      <span class="embed-title">Live browser demo</span>
-      <div class="embed-actions">
+    <div id="embed-actions" class="embed-actions">
         <button id="embed-settings-btn" class="icon-btn" type="button" aria-label="Settings" title="Settings">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <circle cx="12" cy="12" r="3"></circle>
             <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 .99-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 .99 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51.99H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51.99Z"></path>
           </svg>
         </button>
-        <a class="embed-expand" href="./" target="_top" aria-label="Open full screen">Expand &#8599;</a>
-      </div>
     </div>
+    <section class="desk" aria-label="Pick where your words land">
+      <div class="desk-tabs" role="group" aria-label="Where the cursor is">
+        <button class="desk-tab" type="button" data-target="chat" aria-pressed="true">Chat</button>
+        <button class="desk-tab" type="button" data-target="notes" aria-pressed="false">Editor</button>
+        <button class="desk-tab" type="button" data-target="term" aria-pressed="false">Terminal</button>
+        <button class="desk-tab" type="button" data-target="form" aria-pressed="false">Web form</button>
+      </div>
+      <div class="win win-chat" data-target="chat">
+        <div class="win-bar"><span>Chat</span><i class="win-here">cursor is here</i></div>
+        <p class="bubble">Is the fix in yet?</p>
+        <textarea class="win-text" aria-label="Chat message" placeholder="Reply to Robin"></textarea>
+      </div>
+      <div class="win win-notes" data-target="notes">
+        <div class="win-bar"><span>notes.md</span><i class="win-here">cursor is here</i></div>
+        <p class="note-h"># Before Friday</p>
+        <textarea class="win-text" aria-label="Text editor" placeholder="Click here, then talk"></textarea>
+      </div>
+      <div class="win win-term" data-target="term">
+        <div class="win-bar"><span>Terminal</span><i class="win-here">cursor is here</i></div>
+        <p class="term-l"><b>~/shop</b> git commit -m</p>
+        <textarea class="win-text" aria-label="Terminal input" placeholder="Click here, then talk"></textarea>
+      </div>
+      <div class="win win-form" data-target="form">
+        <div class="win-bar"><span>Web form</span><i class="win-here">cursor is here</i></div>
+        <p class="form-l">What can we do better?</p>
+        <textarea class="win-text" aria-label="Web form answer" placeholder="Click here, then talk"></textarea>
+      </div>
+    </section>
+
     <section class="hero-dock" aria-label="Dictation controls">
       <div id="pill-wrap" class="pill-wrap" data-state="idle">
         <div class="pill-ring" aria-hidden="true"></div>
@@ -72,10 +97,23 @@
       </div>
     </section>
 
+    <section class="say" aria-label="Try it without a microphone">
+      <p class="say-label">No microphone? Play a line</p>
+      <div class="say-lines">
+        <button class="say-line" type="button" data-say="ask chat gpt to review my github pull request">ask chat gpt to review my github pull request</button>
+        <button class="say-line" type="button" data-say="the cloud flyer deploy is done">the cloud flyer deploy is done</button>
+        <button class="say-line" type="button" data-say="scratch that">scratch that</button>
+      </div>
+      <form id="say-form" class="say-form">
+        <input id="say-input" class="say-input" type="text" maxlength="300" autocomplete="off" aria-label="Type what you would say" placeholder="Or type what you would say">
+        <button class="say-go" type="submit">Type it</button>
+      </form>
+    </section>
+
     <section class="output-card" aria-label="Live dictation output">
       <textarea id="output-text" class="output-area" aria-label="Dictated text" placeholder="Your words land here cleanly as you speak..."></textarea>
       <div id="interim-line" class="interim-line" aria-live="polite"></div>
-      <div class="output-footer">
+      <div id="output-footer" class="output-footer">
         <span class="hint-text">Say "scratch that" to undo</span>
         <div id="output-actions" class="output-actions" hidden>
           <button id="undo-btn" class="quiet-btn" type="button">Undo</button>
@@ -84,6 +122,8 @@
       </div>
     </section>
   </main>
+
+  <div id="pip" class="pip" aria-hidden="true" hidden>0</div>
 
   <div id="settings-backdrop" class="modal-backdrop" hidden>
     <div id="settings-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">

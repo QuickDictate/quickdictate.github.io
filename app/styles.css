@@ -108,71 +108,8 @@ button, input, select, textarea {
   color: var(--ink);
 }
 
-.embed-bar {
+.embed-actions, .desk, .pip {
   display: none;
-  width: 100%;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-}
-
-.embed-title {
-  font-size: 0.8rem;
-  color: var(--faint);
-  font-family: var(--font-mono);
-}
-
-.embed-actions {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.embed-expand {
-  font-size: 0.78rem;
-  color: var(--muted);
-  text-decoration: none;
-  padding: 4px 8px;
-  border-radius: 6px;
-  border: 1px solid var(--border);
-  white-space: nowrap;
-}
-
-.embed-expand:hover {
-  color: var(--ink);
-  background: var(--card);
-}
-
-body.is-embed {
-  overflow: hidden;
-  min-height: 100vh;
-}
-
-body.is-embed .topbar {
-  display: none;
-}
-
-body.is-embed .embed-bar {
-  display: flex;
-}
-
-body.is-embed .embed-expand {
-  display: none;
-}
-
-body.is-embed .stage {
-  padding: 10px 14px 12px;
-  gap: 10px;
-  justify-content: flex-start;
-}
-
-body.is-embed .hero-dock {
-  gap: 6px;
-}
-
-body.is-embed .output-area {
-  min-height: 120px;
-  max-height: 160px;
 }
 
 .topbar-actions {
@@ -495,6 +432,95 @@ body.is-embed .output-area {
 
 [hidden] {
   display: none !important;
+}
+
+/* ---------- Try it without a microphone ---------- */
+.say {
+  width: 100%;
+  display: grid;
+  gap: 10px;
+}
+
+.say-label {
+  margin: 0;
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+
+.say-lines {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.say-line {
+  padding: 8px 14px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--card);
+  color: var(--ink);
+  font-size: 0.9rem;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.14s ease, border-color 0.14s ease;
+}
+
+.say-line:hover {
+  background: var(--card-hover);
+  border-color: #54545e;
+}
+
+.say-form {
+  display: flex;
+  gap: 8px;
+}
+
+.say-input {
+  flex: 1;
+  min-width: 0;
+  height: 42px;
+  padding: 0 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--input);
+  color: var(--ink);
+  font-size: 1rem;
+}
+
+.say-input::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
+
+.say-go {
+  height: 42px;
+  padding: 0 18px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: #2c2c31;
+  color: var(--ink);
+  font-size: 0.92rem;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.say-go:hover {
+  background: #3a3a41;
+}
+
+.dictate-pill[data-state="sample"] .wave span {
+  background: var(--ink);
+  animation: qd-say 0.7s ease-in-out infinite alternate;
+}
+
+.wave span:nth-child(2) { animation-delay: -0.5s; }
+.wave span:nth-child(3) { animation-delay: -0.2s; }
+.wave span:nth-child(4) { animation-delay: -0.6s; }
+.wave span:nth-child(5) { animation-delay: -0.35s; }
+
+@keyframes qd-say {
+  to { height: 18px; }
 }
 
 /* ---------- Settings Modal (matches settings.png) ---------- */
@@ -917,6 +943,277 @@ body.is-embed .output-area {
   .download-btn span {
     display: none;
   }
+}
+
+/* ---------- Embedded demo: four windows, one cursor (QuickDictate home page) ---------- */
+@font-face {
+  font-family: "Google Sans Flex Rounded";
+  src: url("../fonts/google-sans-flex-rounded.woff2") format("woff2");
+  font-weight: 400 900;
+  font-display: swap;
+}
+
+body.is-embed {
+  --coral: #ee7a72;
+  --coral-fill: #c0504d;
+  --navy-2: #1a2c4a;
+  --navy-line: #3a517a;
+  --muted: #b1bed4;
+  min-height: 0;
+  overflow: hidden;
+  background: transparent;
+  font-family: "Google Sans Flex Rounded", var(--font);
+}
+
+html:has(body.is-embed) {
+  min-height: 0;
+  background: transparent;
+}
+
+body.is-embed .topbar, body.is-embed .output-card {
+  display: none;
+}
+
+body.is-embed .stage {
+  flex: none;
+  max-width: none;
+  padding: 4px;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 22px 40px;
+  align-items: center;
+}
+
+body.is-embed .desk {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.desk-tabs { display: none; }
+
+.win {
+  grid-column: span 5;
+  height: 164px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: 14px;
+  background: #fff;
+  color: #17233a;
+  cursor: text;
+  outline: 3px solid transparent;
+  transition: outline-color 0.16s ease, background 0.16s ease;
+}
+
+.win-notes, .win-term { grid-column: span 7; }
+.win:not(.on):not(.win-term) { background: #dbe2ed; }
+.win:not(.on):not(.win-term) .win-bar { background: #c6d0e0; }
+.win:not(.on):not(.win-term):hover { background: #fff; }
+.win.on { outline-color: var(--coral); }
+
+.win-bar {
+  flex: none;
+  height: 32px;
+  padding: 0 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: #e6ebf3;
+  color: #46546d;
+  font-size: 0.86rem;
+  font-weight: 600;
+}
+
+.win-here {
+  visibility: hidden;
+  font-style: normal;
+  color: #a83a37;
+}
+
+.win.on .win-here { visibility: visible; }
+
+.win-text {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  padding: 4px 16px 10px;
+  border: 0;
+  outline: 0;
+  resize: none;
+  background: transparent;
+  color: inherit;
+  font-size: 1.16rem;
+  line-height: 1.4;
+}
+
+.win-text::placeholder { color: #56637a; opacity: 1; }
+.win.hearing .win-text { color: #5b6880; }
+.win.landed .win-text { animation: qd-land 0.5s ease-out; }
+
+@keyframes qd-land {
+  from { background: #ffe2df; }
+}
+
+.bubble {
+  align-self: flex-start;
+  margin: 10px 14px 6px;
+  padding: 6px 12px;
+  border-radius: 12px 12px 12px 3px;
+  background: #e9eef6;
+  font-size: 0.95rem;
+}
+
+.note-h, .form-l, .term-l {
+  margin: 12px 16px 2px;
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+.win-notes .win-text, .note-h { font-family: var(--font-mono); }
+.win-notes .win-text { font-size: 1.02rem; }
+
+.win-form .win-text {
+  flex: 1;
+  width: auto;
+  margin: 8px 16px 14px;
+  padding: 8px 12px;
+  border: 1px solid #b9c4d6;
+  border-radius: 8px;
+}
+
+.win-term { background: #0b1322; color: #e8eef8; box-shadow: inset 0 0 0 1px #2b3e60; }
+.win-term .win-bar { background: #1f3050; color: #c0cce0; }
+.win-term .win-here { color: #ff9a92; }
+.term-l { font-family: var(--font-mono); font-weight: 400; color: #b7c4da; }
+.term-l b { color: #7ee0b4; font-weight: 400; }
+.win-term .win-text { font-family: var(--font-mono); font-size: 1.02rem; }
+.win-term .win-text::placeholder { color: #8fa0bd; }
+.win-term.hearing .win-text { color: #b7c4da; }
+.win-term.landed .win-text { animation-name: qd-land-dark; }
+
+@keyframes qd-land-dark {
+  from { background: #4a2430; }
+}
+
+/* the talk button is the star */
+body.is-embed .hero-dock { width: auto; gap: 10px; }
+
+body.is-embed .dictate-pill {
+  min-width: 364px;
+  height: 76px;
+  border-color: transparent;
+  background: var(--coral-fill);
+  color: #fff;
+  font-size: 1.14rem;
+  font-weight: 700;
+  box-shadow: none;
+}
+
+body.is-embed .dictate-pill:hover { background: #b04441; }
+body.is-embed .dictate-pill[data-state="listening"] { background: #15803d; box-shadow: none; }
+body.is-embed .dictate-pill[data-state="busy"] { background: #2563b8; }
+body.is-embed .pill-mic { width: 38px; height: 38px; background: #fff; color: var(--coral-fill); }
+body.is-embed .dictate-pill[data-state="listening"] .pill-mic { background: #fff; color: #15803d; }
+body.is-embed .wave span, body.is-embed .dictate-pill[data-state] .wave span { background: rgba(255, 255, 255, 0.8); }
+body.is-embed .pill-ring { display: none; }
+body.is-embed .pill-progress { background: #fff; }
+body.is-embed .status-line { max-width: 364px; font-size: 0.92rem; color: var(--muted); }
+body.is-embed .status-line[data-kind="error"] { color: #ffa9a3; }
+
+body.is-embed .say-label, body.is-embed .hint-text { font-size: 0.92rem; color: var(--muted); }
+
+body.is-embed .say-line, body.is-embed .quiet-btn, body.is-embed .say-go {
+  border-color: var(--navy-line);
+  background: var(--navy-2);
+  color: #f7f9fc;
+}
+
+body.is-embed .say-line:hover, body.is-embed .quiet-btn:hover, body.is-embed .say-go:hover {
+  background: #243a61;
+  border-color: #5a76a8;
+}
+
+body.is-embed .say-line { font-size: 0.98rem; }
+
+body.is-embed .say-input {
+  border-color: var(--navy-line);
+  background: #0b1526;
+  color: #f7f9fc;
+}
+
+body.is-embed .output-footer {
+  grid-column: 1 / -1;
+  width: 100%;
+  min-height: 44px;
+  padding-top: 10px;
+  border-color: #2a3d5c;
+}
+
+body.is-embed .hint-text { margin-right: auto; }
+body.is-embed .quiet-btn { height: 34px; font-size: 0.9rem; }
+body.is-embed .embed-actions { display: flex; }
+body.is-embed .embed-actions .icon-btn { color: var(--muted); }
+body.is-embed .embed-actions .icon-btn:hover { background: var(--navy-2); border-color: var(--navy-line); }
+body.is-embed :focus-visible { outline-color: #fff; }
+body.is-embed .win-text:focus-visible { outline: 0; }
+
+.pip:not([hidden]) {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 50;
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  color: #fff;
+  font: 700 14px/1 "Segoe UI", sans-serif;
+  text-shadow: 0 0 2px #000, 0 1px 1px #000;
+  pointer-events: none;
+}
+
+@media (max-width: 900px) {
+  body.is-embed .stage { grid-template-columns: minmax(0, 1fr); gap: 18px; }
+  body.is-embed .hero-dock { width: 100%; }
+}
+
+/* one window at a time on a phone, with the others one tap away */
+@media (max-width: 640px) {
+  body.is-embed .stage { gap: 16px; }
+  body.is-embed .desk { display: block; }
+
+  .desk-tabs {
+    display: grid;
+    grid-template-columns: repeat(4, auto);
+    gap: 4px;
+    margin-bottom: 10px;
+  }
+
+  .desk-tab {
+    height: 44px;
+    padding: 0 4px;
+    border: 0;
+    border-bottom: 3px solid #2a3d5c;
+    background: none;
+    color: #b1bed4;
+    font-size: 0.98rem;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+
+  .desk-tab[aria-pressed="true"] { border-color: var(--coral); color: #fff; }
+  .win { height: 158px; }
+  .win:not(.on) { display: none; }
+  .win.on { outline-width: 2px; }
+  body.is-embed .dictate-pill { width: 100%; min-width: 0; height: 70px; }
+  body.is-embed .pill-wrap { width: 100%; }
+  body.is-embed .say-input { height: 46px; font-size: 16px; }
+  body.is-embed .say-go { height: 46px; }
+  body.is-embed .quiet-btn { height: 40px; }
+  .win-text, .win-notes .win-text, .win-term .win-text { font-size: 16.5px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

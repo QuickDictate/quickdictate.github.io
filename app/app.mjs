@@ -6,6 +6,10 @@ const HISTORY_KEY = 'qd_browser_history_v1';
 const SETTINGS_KEY = 'qd_browser_settings_v1';
 const MAX_HISTORY = 50;
 
+const EMBED = document.body.classList.contains('is-embed');
+const CALM = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const IDLE_LABEL = matchMedia('(hover: none)').matches ? 'Tap to talk' : 'Hold Space or Click to Talk';
+
 const TAB_META = {
   application: {
     title: 'Application',
@@ -65,7 +69,84 @@ const state = {
   spaceStartedSession: false,
   // Focus return for modal
   lastFocused: null,
+  // Embed: which window has the cursor, and what each window holds
+  target: null,
+  targets: {},
+  // Words in the current dictation, shown on the pip
+  sessionWords: 0,
+  sayToken: 0,
 };
+
+/* ---------- Where the words land ---------- */
+// The full page has one text box. The embedded demo has four small windows, and the one
+// with the cursor gets the words, which is what the app does on a real desktop.
+function output() {
+  return EMBED && state.target ? state.targets[state.target].area : $('output-text');
+}
+
+function setTarget(id) {
+  if (!state.targets[id] || state.target === id) return;
+  if (state.target) {
+    renderOutput();
+    Object.assign(state.targets[state.target], { chunks: state.chunks, lastEndsMid: state.lastEndsMid });
+  }
+  state.target = id;
+  state.chunks = state.targets[id].chunks;
+  state.lastEndsMid = state.targets[id].lastEndsMid;
+  for (const win of document.querySelectorAll('.win')) win.classList.toggle('on', win.dataset.target === id);
+  for (const tab of document.querySelectorAll('.desk-tab')) tab.setAttribute('aria-pressed', String(tab.dataset.target === id));
+  renderOutput();
+}
+
+function setInterim(text) {
+  if (!EMBED) {
+    $('interim-line').textContent = text;
+    return;
+  }
+  const base = state.chunks.map((c) => c.processed).join('');
+  const area = output();
+  area.value = base + (base && text && !/\s$/.test(base) ? ' ' : '') + text;
+  area.scrollTop = area.scrollHeight;
+  area.closest('.win').classList.toggle('hearing', Boolean(text));
+}
+
+/* ---------- The pip: a small disc beside the pointer that counts words, as in the app ---------- */
+const PIP_COLOR = { listening: '#22c55e', busy: '#4a90f5', sample: '#22c55e' };
+const pointer = { x: null, y: null };
+
+function placePip() {
+  const pip = $('pip');
+  if (pip.hidden) return;
+  let x;
+  let y;
+  if (pointer.x !== null) {
+    x = pointer.x + 18;
+    y = pointer.y + 18;
+  } else {
+    const box = output().getBoundingClientRect();
+    x = box.right - 40;
+    y = box.bottom - 40;
+  }
+  pip.style.transform = `translate(${Math.min(x, innerWidth - 34)}px, ${Math.min(y, innerHeight - 34)}px)`;
+}
+
+function showPip(visualState) {
+  const pip = $('pip');
+  const color = EMBED && PIP_COLOR[visualState];
+  pip.hidden = !color;
+  if (!color) return;
+  pip.style.background = color;
+  pip.textContent = state.sessionWords;
+  placePip();
+}
+
+function countWords(text) {
+  return text.trim() ? text.trim().split(/\s+/).length : 0;
+}
+
+function setPipCount(n) {
+  $('pip').textContent = n;
+}
 
 function loadSavedSettings() {
   try {
@@ -142,6 +223,7 @@ function setPillVisual(visualState, label) {
   $('talk-pill').dataset.state = visualState;
   $('talk-pill').setAttribute('aria-pressed', visualState === 'listening' ? 'true' : 'false');
   if (label !== undefined) $('pill-label').textContent = label;
+  showPip(visualState);
 }
 
 function setPillProgress(percent, active) {
@@ -170,6 +252,9 @@ function resetWave() {
 
 function idleStatusText() {
   const mode = $('stt-engine').value;
+  if (EMBED && mode === 'local-whisper' && state.whisperState !== 'loading') {
+    return 'Your microphone is off until you press this';
+  }
   if (mode === 'local-whisper') {
     if (state.whisperState === 'ready') {
       const dev = state.whisperDevice === 'webgpu' ? 'WebGPU' : 'WASM';
@@ -209,7 +294,9 @@ function getPipelineOptions() {
 
 function renderOutput() {
   const text = state.chunks.map((c) => c.processed).join('');
-  $('output-text').value = text;
+  output().value = text;
+  output().closest('.win')?.classList.remove('hearing');
+  output().scrollTop = output().scrollHeight;
   const hasText = text.trim().length > 0;
   $('output-actions').hidden = !hasText;
 }
@@ -229,7 +316,9 @@ function renderLivePreview() {
     return;
   }
   const sep = base && !/\s$/.test(base) ? ' ' : '';
-  $('output-text').value = `${base}${sep}${preview}`;
+  output().value = `${base}${sep}${preview}`;
+  output().scrollTop = output().scrollHeight;
+  setPipCount(countWords(preview));
   $('output-actions').hidden = false;
 }
 
@@ -240,7 +329,7 @@ function clearLivePreview() {
   state.livePreviewInterim = '';
 }
 
-function commitTranscript(rawText, engineLabel) {
+function commitTranscript(rawText, engineLabel, keepHistory = true) {
   if (!state.engine) return;
   const trimmed = rawText.trim();
   if (!trimmed) return;
@@ -270,7 +359,7 @@ function commitTranscript(rawText, engineLabel) {
         endsMid: res.ends_mid_sentence,
       });
       state.lastEndsMid = res.ends_mid_sentence;
-      pushHistory(res.processed, engineLabel);
+      if (keepHistory) pushHistory(res.processed, engineLabel);
     }
   } else {
     state.chunks.push({
@@ -279,9 +368,11 @@ function commitTranscript(rawText, engineLabel) {
       endsMid: res.ends_mid_sentence,
     });
     state.lastEndsMid = res.ends_mid_sentence;
-    pushHistory(res.processed, engineLabel);
+    if (keepHistory) pushHistory(res.processed, engineLabel);
   }
 
+  state.sessionWords += countWords(res.processed || '');
+  setPipCount(state.sessionWords);
   state.engine.spansMark(SpanMark.Typed);
   state.engine.spansMark(SpanMark.PasteDone);
   renderOutput();
@@ -695,13 +786,14 @@ async function startBrowserStt(isFallback = false) {
       const res = event.results[i];
       const text = res[0].transcript;
       if (res.isFinal) {
+        setInterim('');
         commitTranscript(text, isFallback ? 'Browser Instant' : 'Browser');
-        $('interim-line').textContent = '';
       } else {
         interim += text;
       }
     }
-    $('interim-line').textContent = interim.trim();
+    setInterim(interim.trim());
+    setPipCount(state.sessionWords + countWords(interim));
   };
 
   recognition.onerror = (event) => {
@@ -833,10 +925,11 @@ async function startDeepgramByok() {
       const alt = msg.channel && msg.channel.alternatives && msg.channel.alternatives[0];
       if (!alt || !alt.transcript) return;
       if (msg.is_final) {
+        setInterim('');
         commitTranscript(alt.transcript, 'Deepgram');
-        $('interim-line').textContent = '';
       } else {
-        $('interim-line').textContent = alt.transcript;
+        setInterim(alt.transcript);
+        setPipCount(state.sessionWords + countWords(alt.transcript));
       }
     } catch {
       // Ignore keepalive frames.
@@ -897,7 +990,7 @@ async function flushLocalWhisper() {
     setStatus(`Whisper error: ${err.message}`, 'error');
   } finally {
     state.busy = false;
-    setPillVisual('idle', 'Hold Space or Click to Talk');
+    setPillVisual('idle', IDLE_LABEL);
   }
 }
 
@@ -936,7 +1029,7 @@ async function flushOpenAi() {
     setStatus(`OpenAI request failed: ${err.message}`, 'error');
   } finally {
     state.busy = false;
-    setPillVisual('idle', 'Hold Space or Click to Talk');
+    setPillVisual('idle', IDLE_LABEL);
   }
 }
 
@@ -948,7 +1041,9 @@ async function startSession() {
     return;
   }
 
+  cancelSay();
   const chosen = $('stt-engine').value;
+  state.sessionWords = 0;
   state.recording = true;
   state.activeEngineMode = chosen;
   setPillVisual('listening', 'Listening...');
@@ -1004,7 +1099,7 @@ async function startSession() {
   if (!ok) {
     state.recording = false;
     state.activeEngineMode = null;
-    setPillVisual('idle', 'Hold Space or Click to Talk');
+    setPillVisual('idle', IDLE_LABEL);
   }
 }
 
@@ -1013,7 +1108,7 @@ async function stopSession() {
   const mode = state.activeEngineMode;
   state.recording = false;
   state.activeEngineMode = null;
-  $('interim-line').textContent = '';
+  setInterim('');
 
   if (state.engine) {
     state.engine.spansMark(SpanMark.KeyRelease);
@@ -1053,7 +1148,7 @@ async function stopSession() {
     return;
   }
 
-  setPillVisual('idle', 'Hold Space or Click to Talk');
+  setPillVisual('idle', IDLE_LABEL);
   setStatus(idleStatusText(), 'ready');
 }
 
@@ -1065,10 +1160,132 @@ function toggleSession() {
   }
 }
 
+/* ---------- Typed and sample lines: the same text cleanup, no microphone ---------- */
+function cancelSay() {
+  state.sayToken += 1;
+  if ($('talk-pill').dataset.state === 'sample') {
+    setInterim('');
+    setPillVisual('idle', IDLE_LABEL);
+  }
+}
+
+const wait = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
+
+async function sayLine(raw, { label = 'Sample', auto = false } = {}) {
+  const line = raw.trim();
+  if (!line || !state.engine || state.recording || state.busy) return;
+  cancelSay();
+  const token = state.sayToken;
+  if (/^scratch that\W*$/i.test(line) && !state.chunks.length) {
+    setStatus('Nothing here to scratch yet. Play a line first.', 'ready');
+    return;
+  }
+  state.sessionWords = 0;
+  if (!CALM) {
+    setPillVisual('sample', auto ? 'Sample line' : 'Typing your line');
+    setStatus('Microphone off. This is text only.', 'ready');
+    const words = line.split(/\s+/);
+    for (let i = 1; i <= words.length; i += 1) {
+      setInterim(words.slice(0, i).join(' '));
+      setPipCount(i);
+      await wait(120);
+      if (token !== state.sayToken) return;
+    }
+    await wait(320);
+    if (token !== state.sayToken) return;
+  }
+  setInterim('');
+  commitTranscript(line, label, !auto);
+  flashTarget();
+  setPillVisual('idle', IDLE_LABEL);
+  setStatus(
+    auto && EMBED
+      ? 'That was a sample. Now press this and talk.'
+      : 'Cleaned up by QuickDictate\u2019s own text code. No microphone used.',
+    'ready',
+  );
+}
+
+function flashTarget() {
+  const win = output().closest('.win');
+  if (!win || CALM) return;
+  win.classList.remove('landed');
+  void win.offsetWidth;
+  win.classList.add('landed');
+}
+
+function initSay() {
+  for (const btn of document.querySelectorAll('.say-line')) {
+    btn.addEventListener('click', () => sayLine(btn.dataset.say));
+  }
+  $('say-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const line = $('say-input').value;
+    if (!line.trim() || state.recording || state.busy) return;
+    $('say-input').value = '';
+    sayLine(line, { label: 'Typed' });
+  });
+}
+
+/* ---------- The embedded demo ---------- */
+function initDesk() {
+  for (const win of document.querySelectorAll('.win')) {
+    const id = win.dataset.target;
+    const area = win.querySelector('.win-text');
+    state.targets[id] = { area, chunks: [], lastEndsMid: false };
+    win.addEventListener('pointerdown', () => setTarget(id));
+    win.addEventListener('click', (e) => { if (e.target !== area) area.focus(); });
+    area.addEventListener('focus', () => setTarget(id));
+  }
+  for (const tab of document.querySelectorAll('.desk-tab')) {
+    tab.addEventListener('click', () => setTarget(tab.dataset.target));
+  }
+  setTarget('chat');
+
+  $('output-footer').append($('embed-actions'));
+  document.querySelector('.stage').append($('output-footer'));
+
+  window.addEventListener('pointermove', (e) => {
+    if (e.pointerType === 'touch') return;
+    pointer.x = e.clientX;
+    pointer.y = e.clientY;
+    placePip();
+  });
+  document.documentElement.addEventListener('pointerleave', () => { pointer.x = null; placePip(); });
+
+  // The page around the frame gives it exactly the height it needs.
+  const stage = document.querySelector('.stage');
+  const tell = () => parent.postMessage({ qdHeight: Math.ceil(stage.getBoundingClientRect().height) }, location.origin);
+  new ResizeObserver(tell).observe(stage);
+  tell();
+}
+
+// One sample line plays by itself the first time the demo is on screen, so a visitor sees
+// what it does before touching anything. It is text only and any click or key stops it.
+function autoplayOnce() {
+  let touched = false;
+  const stop = () => {
+    if (touched) return;
+    touched = true;
+    seen.disconnect();
+  };
+  const seen = new IntersectionObserver((entries) => {
+    if (!entries.some((e) => e.intersectionRatio >= 0.35)) return;
+    seen.disconnect();
+    setTimeout(() => {
+      if (touched || document.hidden) return;
+      sayLine(document.querySelector('.say-line').dataset.say, { auto: true });
+    }, CALM ? 0 : 700);
+  }, { threshold: [0, 0.35] });
+  window.addEventListener('pointerdown', stop, { capture: true });
+  window.addEventListener('keydown', stop, { capture: true });
+  seen.observe(document.querySelector('.desk'));
+}
+
 /* ---------- Optional AI cleanup (WASM safety-checked edit list) ---------- */
 async function runPolishPass() {
   if (!state.engine) return;
-  const original = $('output-text').value;
+  const original = output().value;
   if (!state.engine.polishWorth(original)) {
     $('polish-status').textContent = 'Need 24 to 8,000 characters first.';
     return;
@@ -1186,6 +1403,8 @@ function bindHotkeys() {
 
 /* ---------- Init ---------- */
 async function init() {
+  if (EMBED) initDesk();
+  setPillVisual('idle', IDLE_LABEL);
   loadHistory();
   renderHistory();
 
@@ -1223,7 +1442,7 @@ async function init() {
   // Main controls
   $('talk-pill').addEventListener('click', toggleSession);
   $('copy-btn').addEventListener('click', async () => {
-    await copyText($('output-text').value);
+    await copyText(output().value);
     $('copy-btn').textContent = 'Copied';
     setTimeout(() => { $('copy-btn').textContent = 'Copy'; }, 1200);
   });
@@ -1231,14 +1450,19 @@ async function init() {
     if (state.chunks.length > 0) {
       commitTranscript('scratch that', 'Undo');
     } else {
-      $('output-text').value = '';
+      output().value = '';
       renderOutput();
     }
   });
-  $('output-text').addEventListener('input', () => {
-    const val = $('output-text').value;
-    $('output-actions').hidden = val.trim().length === 0;
-  });
+  // Hand edits become the text the next words are added to.
+  for (const area of document.querySelectorAll('.output-area, .win-text')) {
+    area.addEventListener('input', () => {
+      const val = area.value;
+      state.chunks = val ? [{ raw: val, processed: val, endsMid: false }] : [];
+      state.lastEndsMid = false;
+      $('output-actions').hidden = val.trim().length === 0;
+    });
+  }
 
   // Modal open/close & nav
   $('settings-open-btn').addEventListener('click', openSettings);
@@ -1290,9 +1514,11 @@ async function init() {
     renderHistory();
   });
 
+  initSay();
   updateEngineSettingsUi();
   updateWhisperUi();
   bindHotkeys();
+  if (EMBED && state.engine) autoplayOnce();
 }
 
 init();

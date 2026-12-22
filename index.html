@@ -24,653 +24,306 @@
 <meta name="twitter:title" content="QuickDictate: talk instead of type, in any app">
 <meta name="twitter:description" content="A Windows tray app for speech-to-text: six bring-your-own-key cloud providers or three offline models. Free for personal use, no subscription or account.">
 <meta name="twitter:image" content="https://quickdictate.lunarwerx.com/assets/og-image.png">
+<link rel="preload" href="fonts/google-sans-flex-rounded.woff2" as="font" type="font/woff2" crossorigin>
+<script>document.documentElement.classList.add("js")</script>
 <style>
-
-  /* ---------- Reset & base ---------- */
-  *, *::before, *::after { box-sizing: border-box; }
-  html { scroll-behavior: smooth; }
-  @media (prefers-reduced-motion: reduce) {
-    html { scroll-behavior: auto; }
-    *, *::before, *::after { animation-duration: 0.001ms !important; animation-iteration-count: 1 !important; transition-duration: 0.001ms !important; }
+  @font-face {
+    font-family: "Google Sans Flex Rounded";
+    src: url("fonts/google-sans-flex-rounded.woff2") format("woff2");
+    font-weight: 400 900;
+    font-display: swap;
   }
-  body { margin: 0; }
+
+  /* Navy desk, white paper, one coral. Coral means "you can press this" or "this is being said". */
+  :root {
+    --bg: #0F1B30;
+    --bg-2: #15253F;
+    --line: #2F446A;
+    --ink: #F7F9FC;
+    --muted: #B1BED4;
+    --paper: #EDF1F7;
+    --paper-line: #C5CFDF;
+    --navy: #0F1B30;
+    --navy-muted: #46546D;
+    --coral: #EE7A72;
+    --coral-fill: #C0504D;
+    --coral-deep: #A83A37;
+    --font: "Google Sans Flex Rounded", "Segoe UI", system-ui, -apple-system, sans-serif;
+    --mono: ui-monospace, "Cascadia Code", "SF Mono", Consolas, "Liberation Mono", Menlo, monospace;
+    --lw-bar: 68px;
+  }
+
+  *, *::before, *::after { box-sizing: border-box; }
+  html { scroll-behavior: smooth; scroll-padding-top: 88px; background: var(--bg); }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font: 400 17px/1.6 var(--font);
+    -webkit-font-smoothing: antialiased;
+  }
   img { max-width: 100%; display: block; }
   a { color: inherit; }
+  h1, h2, h3, p, ul, dl, dd, figure, blockquote { margin: 0; }
+  ul { padding: 0; list-style: none; }
+  button { font: inherit; color: inherit; cursor: pointer; }
+  h1, h2, h3 { text-wrap: balance; }
+  h2 { font-weight: 800; font-size: clamp(2.1rem, 4.6vw, 3.6rem); line-height: 1.04; letter-spacing: -.03em; }
+  h3 { font-weight: 800; font-size: 1.6rem; line-height: 1.15; letter-spacing: -.02em; }
+  ::selection { background: var(--coral-fill); color: #fff; }
+  :focus-visible { outline: 3px solid var(--coral); outline-offset: 3px; border-radius: 6px; }
+  .container { width: 100%; max-width: 1248px; margin-inline: auto; padding-inline: 24px; }
+  .section { padding-block: 112px; }
+  .lead { margin-top: 18px; max-width: 58ch; color: var(--muted); font-size: 1.12rem; text-wrap: pretty; }
+  .paper { background: var(--paper); color: var(--navy); }
+  .paper .lead { color: var(--navy-muted); }
+  .paper :focus-visible { outline-color: var(--coral-deep); }
 
-  :root{
-    /* ---- color tokens ---- */
-    --bg:        #0F1B30;
-    --surface:   #16273F;
-    --surface-2: #1B2E4C;
-    --border:    #2A3D5C;
-    --ink:       #F7F9FC;
-    --muted:     #93A2BC;
-    --faint:     #64748B;
-    --coral:     #D46662;
-    --coral-dim: #C0504D;
-    --azure:     #2E7DF6;
-    --azure-dim: #2665CC;
-
-    /* ---- type tokens ---- */
-    --font-display: -apple-system, "Segoe UI Semibold", "Segoe UI", "Helvetica Neue", Arial, sans-serif;
-    --font-body: -apple-system, "Segoe UI", "Helvetica Neue", Arial, sans-serif;
-    --font-mono: ui-monospace, "Cascadia Code", "Cascadia Mono", "SF Mono", Consolas, "Liberation Mono", Menlo, monospace;
-
-    --container: 1120px;
-  }
-
-  html, body {
-    background: var(--bg);
-    color: var(--ink);
-  }
-
-  body{
-    font-family: var(--font-body);
-    font-size: 16px;
-    line-height: 1.6;
-    -webkit-font-smoothing: antialiased;
-    overflow-x: hidden;
-  }
-
-  /* faint ambient glow behind everything */
-  body {
-    background-image:
-      radial-gradient(ellipse 900px 500px at 12% -10%, rgba(46,125,246,0.16), transparent 60%),
-      radial-gradient(ellipse 700px 500px at 100% 10%, rgba(192,80,77,0.10), transparent 55%),
-      linear-gradient(var(--bg), var(--bg));
-    background-attachment: fixed;
-  }
-
-  h1, h2, h3, h4 { font-family: var(--font-display); font-weight: 800; margin: 0; text-wrap: balance; letter-spacing: -0.01em; }
-  p { margin: 0; }
-
-  .container {
-    width: 100%;
-    max-width: var(--container);
-    margin-inline: auto;
-    padding-inline: 24px;
-  }
-
-  section { position: relative; }
-
-  ::selection { background: var(--coral-dim); color: #fff; }
-
-  :focus-visible {
-    outline: 2px solid var(--azure);
-    outline-offset: 3px;
-    border-radius: 4px;
-  }
-
-  /* ---------- Eyebrow / mono labels ---------- */
-  .eyebrow {
-    font-family: var(--font-mono);
-    font-size: 0.8rem;
-    letter-spacing: 0.14em;
-    text-transform: uppercase;
-    color: var(--coral);
-    display: inline-flex;
-    align-items: center;
-    gap: 10px;
-    margin-bottom: 18px;
-  }
-  .eyebrow::before {
-    content: "";
-    width: 8px; height: 8px;
-    background: var(--coral);
-    border-radius: 1px;
-    box-shadow: 0 0 8px rgba(212,102,98,0.8);
-    flex: none;
-  }
-
-  /* ---------- kbd chips ---------- */
-  kbd {
-    font-family: var(--font-mono);
-    font-size: 0.85em;
-    background: linear-gradient(180deg, #24385a, #182a48);
-    border: 1px solid #3a5278;
-    border-bottom-width: 2px;
-    color: var(--ink);
-    padding: 3px 9px 4px;
-    border-radius: 6px;
-    box-shadow: 0 1px 0 rgba(0,0,0,0.4), inset 0 1px 0 rgba(255,255,255,0.05);
-    white-space: nowrap;
-  }
-
-  /* ---------- Header / nav ---------- */
-  .site-header {
-    position: sticky;
-    top: 0;
-    z-index: 50;
-    background: rgba(15,27,48,0.82);
-    backdrop-filter: saturate(140%) blur(10px);
-    border-bottom: 1px solid rgba(255,255,255,0.06);
-  }
-  .nav {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding-block: 14px;
-    gap: 20px;
-  }
-  .brand {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    font-family: var(--font-display);
-    font-weight: 800;
-    font-size: 1.05rem;
-    letter-spacing: -0.01em;
-    text-decoration: none;
-  }
-  .brand img { width: 30px; height: 30px; border-radius: 7px; }
-  .brand-name { font-family: var(--font-mono); font-weight: 600; letter-spacing: -0.02em; }
-  .brand-name .dim { color: var(--muted); font-weight: 500; }
-
-  .nav-links {
-    display: flex;
-    align-items: center;
-    gap: 24px;
-    list-style: none;
-    margin: 0 12px 0 auto;
-    padding: 0;
-  }
-  .nav-links a {
-    text-decoration: none;
-    color: var(--muted);
-    font-size: 0.92rem;
-    white-space: nowrap;
-    transition: color .15s ease;
-  }
+  /* Header */
+  .site-header { position: sticky; top: 0; z-index: 50; background: var(--bg); border-bottom: 1px solid transparent; }
+  .site-header.stuck { border-color: var(--line); }
+  .nav { display: flex; align-items: center; height: var(--lw-bar); gap: 28px; }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 1.2rem; letter-spacing: -.02em; text-decoration: none; white-space: nowrap; }
+  .brand img { width: 32px; height: 32px; border-radius: 8px; }
+  .nav-links { display: flex; gap: 26px; margin-left: auto; }
+  .nav-links a { color: var(--muted); font-size: 1rem; text-decoration: none; }
   .nav-links a:hover { color: var(--ink); }
 
-  .nav-cta {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    background: var(--coral-dim);
-    color: #fff;
-    padding: 9px 16px;
-    border-radius: 8px;
-    font-size: 0.88rem;
-    font-weight: 600;
-    text-decoration: none;
-    border: 1px solid rgba(255,255,255,0.12);
-    transition: background .15s ease, transform .15s ease;
-    white-space: nowrap;
-  }
-  .nav-cta:hover { background: var(--coral); transform: translateY(-1px); }
-
-  .nav-toggle {
-    display: none;
-    background: none;
-    border: 1px solid var(--border);
-    color: var(--ink);
-    width: 40px; height: 40px;
-    border-radius: 8px;
-    align-items: center;
-    justify-content: center;
-  }
-
-  /* ---------- Buttons (shared) ---------- */
   .btn {
-    display: inline-flex;
-    align-items: center;
-    gap: 10px;
-    font-weight: 700;
-    text-decoration: none;
-    padding: 14px 24px;
-    border-radius: 10px;
-    font-size: 1rem;
-    line-height: 1;
-    transition: transform .15s ease, box-shadow .15s ease, background .15s ease;
-    border: 1px solid transparent;
+    display: inline-flex; align-items: center; justify-content: center; gap: 10px;
+    min-height: 54px; padding: 0 26px; border-radius: 27px;
+    font-weight: 700; font-size: 1.08rem; text-decoration: none; white-space: nowrap;
+    transition: background .15s ease;
   }
   .btn svg { flex: none; }
-  .btn-primary {
-    background: var(--coral-dim);
-    color: #fff;
-    box-shadow: 0 8px 24px -8px rgba(192,80,77,0.55);
-  }
-  .btn-primary:hover { background: var(--coral); transform: translateY(-2px); box-shadow: 0 12px 28px -8px rgba(192,80,77,0.65); }
-  .btn-ghost {
-    background: rgba(255,255,255,0.03);
-    color: var(--ink);
-    border-color: var(--border);
-  }
-  .btn-ghost:hover { background: rgba(255,255,255,0.07); border-color: #3d5478; transform: translateY(-2px); }
+  .btn-main { background: var(--coral-fill); color: #fff; }
+  .btn-main:hover { background: #B04441; }
+  .btn-quiet { padding-inline: 0; color: var(--ink); text-decoration: underline; text-decoration-color: #5A76A8; text-underline-offset: 6px; text-decoration-thickness: 2px; }
+  .btn-quiet:hover { text-decoration-color: var(--coral); }
+  .btn-small { min-height: 44px; padding: 0 18px; border-radius: 22px; font-size: 1rem; }
 
-  /* ---------- Hero ---------- */
-  .hero {
-    padding-top: 88px;
-    padding-bottom: 72px;
-  }
-  .hero-grid {
-    display: grid;
-    grid-template-columns: minmax(0,1fr) minmax(0,480px);
-    gap: 44px;
-    align-items: center;
-  }
-  .hero h1 {
-    font-size: clamp(2.1rem, 4.6vw, 3.4rem);
-    line-height: 1.08;
-    margin-bottom: 22px;
-  }
-  .hero h1 .accent { color: var(--coral); }
-  .hero-sub {
-    color: var(--muted);
-    font-size: 1.14rem;
-    max-width: 54ch;
-    margin-bottom: 30px;
-  }
-  .hero-need {
-    color: var(--muted);
-    font-size: .98rem;
-    max-width: 60ch;
-    margin: -16px 0 30px;
-  }
-  .hero-need strong { color: var(--ink); font-weight: 600; }
-  .hero-actions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 14px;
-    margin-bottom: 30px;
-  }
-  .hero-meta {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 10px 22px;
-    color: var(--faint);
-    font-size: 0.86rem;
-    font-family: var(--font-mono);
-  }
-  .hero-meta span { display: inline-flex; align-items: center; gap: 7px; }
-  .hero-meta svg { flex: none; opacity: .8; }
+  /* Hero: the line on the left, what to do about it on the right, the demo under both */
+  .hero { padding-top: 36px; padding-bottom: 88px; }
+  .hero-top { display: grid; grid-template-columns: minmax(0, 1fr) 400px; gap: 32px 56px; align-items: end; }
+  h1 { font-weight: 850; font-size: clamp(3rem, 7.3vw, 6.2rem); line-height: .94; letter-spacing: -.045em; }
+  .hero-sub { font-size: 1.2rem; line-height: 1.45; color: var(--muted); text-wrap: pretty; }
+  .hero-actions { display: flex; flex-wrap: wrap; gap: 8px 22px; margin-top: 20px; }
+  .demo { margin-top: 34px; }
+  .demo iframe { display: block; width: calc(100% + 8px); height: 546px; margin: 0 -4px; border: 0; background: transparent; color-scheme: normal; }
+  .about { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px 56px; margin-top: 40px; padding-top: 32px; border-top: 1px solid var(--line); color: var(--muted); }
+  .about strong { color: var(--ink); font-weight: 700; }
 
-  /* ---- terminal mock in hero ---- */
-  .term {
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: 14px;
-    overflow: hidden;
-    box-shadow: 0 30px 60px -20px rgba(0,0,0,0.6), 0 0 0 1px rgba(255,255,255,0.02) inset;
-  }
-  .term-bar {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    padding: 11px 14px;
-    background: var(--surface-2);
-    border-bottom: 1px solid var(--border);
-  }
-  .hero-live-frame {
-    width: 100%;
-    height: 390px;
-    border: 0;
-    display: block;
-    background: #1a1a1c;
-  }
-  .term-dot { width: 11px; height: 11px; border-radius: 50%; }
-  .term-dot.r { background: #E5645B; }
-  .term-dot.y { background: #E0AC4C; }
-  .term-dot.g { background: #4CB874; }
-  .term-title {
-    margin-inline: auto;
-    font-family: var(--font-mono);
-    font-size: 0.78rem;
-    color: var(--faint);
-    transform: translateX(-18px);
-  }
-  .term-body {
-    padding: 22px 20px 26px;
-    font-family: var(--font-mono);
-    font-size: 0.92rem;
-  }
-  .term-line { display: flex; gap: 10px; margin-bottom: 12px; }
-  .term-line:last-child { margin-bottom: 0; }
-  .term-prompt { color: var(--azure); flex: none; }
-  .term-tray { color: var(--muted); }
-  .term-hotkey-row { display: flex; align-items: center; gap: 8px; margin: 16px 0; flex-wrap: wrap; }
-  .term-out {
-    color: var(--ink);
-    border-left: 2px solid var(--coral-dim);
-    padding-left: 12px;
-    margin-top: 14px;
-  }
-  .caret {
-    display: inline-block;
-    width: 8px; height: 1.1em;
-    background: var(--coral);
-    vertical-align: text-bottom;
-    animation: blink 1.1s steps(1) infinite;
-  }
-  @keyframes blink { 50% { opacity: 0; } }
-  @media (prefers-reduced-motion: reduce) { .caret { animation: none; } }
+  /* What it does: one row each, a line of text and a small working piece of the app */
+  .does { margin-top: 56px; }
+  .do { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 24px 64px; align-items: center; padding-block: 44px; border-top: 2px solid var(--navy); }
+  .do:last-child { padding-bottom: 0; }
+  .do p { margin-top: 10px; color: var(--navy-muted); max-width: 46ch; text-wrap: pretty; }
+  .scene { min-height: 150px; display: grid; align-content: center; gap: 12px; }
+  kbd { font: 700 .92em var(--mono); padding: 2px 8px; border-radius: 6px; background: #fff; border: 1px solid var(--paper-line); border-bottom-width: 3px; white-space: nowrap; }
 
-  /* ---------- Section shells ---------- */
-  .section { padding-block: 88px; }
-  .section-head {
-    max-width: 640px;
-    margin-bottom: 48px;
-  }
-  .section-head h2 { font-size: clamp(1.6rem, 3vw, 2.2rem); margin-bottom: 14px; }
-  .section-head p { color: var(--muted); font-size: 1.05rem; }
-  .divider {
-    height: 1px;
-    background: linear-gradient(90deg, transparent, var(--border) 20%, var(--border) 80%, transparent);
-    border: none;
-    margin: 0;
-  }
+  .keys { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px; }
+  .key-side { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 18px; align-items: center; }
+  .key { width: 96px; height: 96px; border: 0; border-radius: 18px; background: var(--navy); color: #fff; font-weight: 800; font-size: 1.5rem; box-shadow: 0 8px 0 #050B16; touch-action: none; user-select: none; -webkit-user-select: none; transition: transform .08s ease, box-shadow .08s ease, background .12s ease; }
+  .key.down { transform: translateY(7px); box-shadow: 0 1px 0 #050B16; }
+  .key.live { background: var(--coral-fill); }
+  .key-say b { display: block; font-weight: 800; font-size: 1.15rem; }
+  .key-say span { color: var(--navy-muted); }
+  .key.live + .key-say span { color: var(--coral-deep); font-weight: 700; }
 
-  /* ---------- Feature grid ---------- */
-  .feature-grid {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0,1fr));
-    gap: 20px;
-  }
-  .card {
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: 14px;
-    padding: 26px 24px;
-    transition: border-color .15s ease, transform .15s ease, background .15s ease;
-  }
-  .card:hover { border-color: #3d5478; transform: translateY(-3px); background: var(--surface-2); }
-  .card-icon {
-    width: 42px; height: 42px;
-    border-radius: 10px;
-    display: flex; align-items: center; justify-content: center;
-    margin-bottom: 16px;
-    background: rgba(192,80,77,0.14);
-    color: var(--coral);
-  }
-  .card.blue .card-icon { background: rgba(46,125,246,0.14); color: var(--azure); }
-  .card h3 { font-size: 1.06rem; margin-bottom: 9px; }
-  .card p { color: var(--muted); font-size: 0.95rem; }
-  .card.wide { grid-column: span 2; }
+  .race { gap: 16px; }
+  .race div { min-height: 62px; padding: 6px 18px; display: grid; grid-template-columns: 132px minmax(0, 1fr); align-items: center; gap: 16px; border-radius: 14px; background: #fff; }
+  .race b { font-weight: 700; color: var(--navy-muted); line-height: 1.2; }
+  .race span span { white-space: pre; }
+  .race p { margin: 0; max-width: none; color: var(--navy); font-size: 1.16rem; line-height: 1.35; position: relative; }
+  .spin { position: absolute; left: 0; top: 50%; width: 22px; height: 22px; margin-top: -11px; border-radius: 50%; border: 3px solid var(--paper-line); border-top-color: var(--coral-fill); opacity: 0; }
 
-  /* ---------- Config snippet ---------- */
-  .config-section .container {
-    display: grid;
-    grid-template-columns: minmax(0,1fr) minmax(0,1fr);
-    gap: 56px;
-    align-items: center;
-  }
-  .config-copy h2 { font-size: clamp(1.6rem, 3vw, 2.1rem); margin-bottom: 16px; }
-  .config-copy p { color: var(--muted); margin-bottom: 16px; }
-  .config-copy ul { margin: 0 0 22px; padding-left: 0; list-style: none; display: grid; gap: 10px; }
-  .config-copy li { display: flex; gap: 10px; color: var(--muted); font-size: 0.95rem; align-items: flex-start; }
-  .config-copy li svg { flex: none; margin-top: 3px; color: var(--azure); }
-  .config-copy li b { color: var(--ink); font-weight: 600; }
+  .paperline { padding: 18px 22px; border-radius: 14px; background: #fff; font-size: 1.35rem; font-weight: 600; line-height: 1.35; }
+  .said { justify-self: start; padding: 8px 18px; border-radius: 22px; background: var(--coral-fill); color: #fff; font-weight: 700; }
+  .scratch { position: relative; min-height: 70px; }
+  .scratch .a { position: absolute; inset: 18px 22px auto; opacity: 0; }
 
-  .code-window {
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: 14px;
-    overflow: hidden;
-    box-shadow: 0 24px 50px -20px rgba(0,0,0,0.55);
-  }
-  .code-bar {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    padding: 11px 14px;
-    background: var(--surface-2);
-    border-bottom: 1px solid var(--border);
-  }
-  .code-filename {
-    margin-inline: auto;
-    transform: translateX(-18px);
-    font-family: var(--font-mono);
-    font-size: 0.78rem;
-    color: var(--faint);
-  }
-  .copy-btn {
-    font-family: var(--font-mono);
-    font-size: 0.76rem;
-    color: var(--muted);
-    background: rgba(255,255,255,0.04);
-    border: 1px solid var(--border);
-    border-radius: 6px;
-    padding: 5px 10px;
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    cursor: pointer;
-    transition: color .15s ease, border-color .15s ease, background .15s ease;
-  }
-  .copy-btn:hover { color: var(--ink); border-color: #3d5478; background: rgba(255,255,255,0.08); }
-  .copy-btn svg { flex: none; }
-  .code-body {
-    margin: 0;
-    padding: 22px 22px 26px;
-    overflow-x: auto;
-    font-family: var(--font-mono);
-    font-size: 0.87rem;
-    line-height: 1.7;
-  }
-  .code-body code { white-space: pre; }
-  .tok-punc { color: var(--faint); }
-  .tok-key { color: var(--azure); }
-  .tok-str { color: #E0AC4C; }
-  .tok-str.provider { color: var(--coral); }
+  .fixes { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 32px; }
+  .fixes li { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--paper-line); font-size: 1.15rem; }
+  .fixes s { color: var(--navy-muted); text-decoration-color: var(--coral-fill); text-decoration-thickness: 2px; }
+  .fixes b { font-weight: 800; }
 
-  /* ---------- Providers ---------- */
-  .provider-strip {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(130px,1fr));
-    gap: 14px;
-  }
-  .provider-chip {
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: 12px;
-    padding: 18px 12px;
-    text-align: center;
-  }
-  .provider-chip .p-name { font-weight: 700; font-size: 0.94rem; }
-  .provider-chip .p-tag { display:block; margin-top: 6px; font-family: var(--font-mono); font-size: 0.72rem; color: var(--faint); }
-  .provider-chip.local {
-    border-color: rgba(46,125,246,0.55);
-    background: rgba(46,125,246,0.09);
-  }
-  .provider-chip.local .p-name { color: var(--azure); }
-  .provider-note {
-    margin-top: 26px;
-    display: flex;
-    gap: 14px;
-    align-items: flex-start;
-    background: rgba(46,125,246,0.08);
-    border: 1px solid rgba(46,125,246,0.25);
-    border-radius: 12px;
-    padding: 18px 20px;
-  }
-  .provider-note svg { flex: none; color: var(--azure); margin-top: 2px; }
-  .provider-note p { color: var(--muted); font-size: 0.94rem; }
-  .provider-note b { color: var(--ink); }
+  .apps { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+  .apps figcaption { font-weight: 700; margin-bottom: 8px; }
+  .apps .paperline { font-size: 1.15rem; min-height: 68px; }
+  .apps .code { background: var(--navy); color: #E8EEF8; font-family: var(--mono); font-size: 1rem; line-height: 1.8; font-weight: 400; }
+  .apps small { display: block; margin-top: 8px; color: var(--navy-muted); font-size: .92rem; }
 
-  /* ---------- Screenshots ---------- */
-  .shots {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0,1fr));
-    gap: 32px;
-  }
-  .section-shots {
-    margin-top: 32px;
-  }
-  .section-shot {
-    margin-top: 32px;
-    max-width: 780px;
-    margin-inline: auto;
-  }
-  .shot-window {
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: 14px;
-    overflow: hidden;
-    box-shadow: 0 24px 50px -18px rgba(0,0,0,0.55);
-  }
-  .shot-bar {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    padding: 11px 14px;
-    background: var(--surface-2);
-    border-bottom: 1px solid var(--border);
-  }
-  .shot-title {
-    margin-inline: auto;
-    transform: translateX(-18px);
-    font-family: var(--font-mono);
-    font-size: 0.78rem;
-    color: var(--faint);
-  }
-  .shot-body { padding: 24px; display: flex; justify-content: center; background: radial-gradient(ellipse at top, rgba(46,125,246,0.06), transparent 70%); }
-  .shot-body a { display: block; width: 100%; cursor: zoom-in; }
-  .shot-body img {
-    width: 100%;
-    /* The real shape: with no height here the height attribute (415) was
-       applied as-is and both screenshots were drawn squashed into 340x415. */
-    height: auto;
-    border-radius: 8px;
-    border: 1px solid var(--border);
-  }
-  .shot-caption { padding: 0 24px 22px; color: var(--muted); font-size: 0.9rem; text-align: center; }
-  /* Click a screenshot: the real-size picture over the page (the thumbnails are too small to read). */
-  .shot-zoom { padding: 0; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); max-width: 96vw; max-height: 92vh; overflow: auto; }
-  .shot-zoom::backdrop { background: rgba(5,10,20,0.82); }
-  .shot-zoom img { width: auto; max-width: 96vw; height: auto; display: block; cursor: zoom-out; }
+  /* These two loop only while they are on screen (.play is set by the script). */
+  .play .w { animation: word 7s linear infinite both; animation-delay: calc(var(--i) * .28s); }
+  @keyframes word { 0%, 4% { opacity: 0; } 5%, 88% { opacity: 1; } 92%, 100% { opacity: 0; } }
+  .play .spin { animation: turn .8s linear infinite, spinshow 7s linear infinite both; }
+  @keyframes turn { to { transform: rotate(1turn); } }
+  @keyframes spinshow { 0%, 29% { opacity: 0; } 30%, 44% { opacity: 1; } 45%, 100% { opacity: 0; } }
+  .play .whole { animation: whole 7s linear infinite both; }
+  @keyframes whole { 0%, 45% { opacity: 0; } 46%, 88% { opacity: 1; } 92%, 100% { opacity: 0; } }
+  .play .scratch .a { animation: gone 7s linear infinite both; }
+  @keyframes gone { 0%, 38% { opacity: 1; } 42%, 97% { opacity: 0; } 100% { opacity: 1; } }
+  .play .scratch .b { animation: came 7s linear infinite both; }
+  @keyframes came { 0%, 58% { opacity: 0; } 61%, 95% { opacity: 1; } 97%, 100% { opacity: 0; } }
+  .play .said { animation: saidit 7s linear infinite both; }
+  @keyframes saidit { 0%, 22% { opacity: .25; } 25%, 44% { opacity: 1; } 48%, 100% { opacity: .25; } }
 
-  /* ---------- Trust / privacy ---------- */
-  .trust {
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: 20px;
-    padding: 52px;
-  }
-  .trust-grid {
-    display: grid;
-    grid-template-columns: minmax(0,1.1fr) minmax(0,1fr);
-    gap: 48px;
-    align-items: center;
-  }
-  .trust h2 { font-size: clamp(1.5rem, 2.8vw, 2rem); margin-bottom: 16px; }
-  .trust > .trust-grid > div > p.lead { color: var(--muted); font-size: 1.05rem; margin-bottom: 8px; }
-  .trust-list { list-style: none; margin: 22px 0 0; padding: 0; display: grid; gap: 16px; }
-  .trust-list li { display: flex; gap: 12px; align-items: flex-start; }
-  .trust-list svg { flex: none; color: var(--coral); margin-top: 3px; }
-  .trust-list b { display: block; color: var(--ink); font-size: 0.98rem; margin-bottom: 3px; }
-  .trust-list span.d { color: var(--muted); font-size: 0.9rem; }
+  /* Engines: pick one, see where the sound goes */
+  .engines { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 32px 72px; margin-top: 52px; align-items: start; }
+  .engine-list { display: grid; }
+  .engine { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; width: 100%; padding: 9px 0; border: 0; border-bottom: 1px solid var(--line); background: none; text-align: left; color: var(--muted); }
+  .engine b { font-weight: 800; font-size: clamp(1.5rem, 2.8vw, 2.15rem); line-height: 1.15; letter-spacing: -.025em; }
+  .engine span { font-size: .98rem; }
+  .engine:hover { color: var(--ink); }
+  .engine[aria-pressed="true"] { color: var(--ink); border-color: var(--coral); }
+  .engine[aria-pressed="true"] b { color: var(--coral); }
+  .route { padding-top: 8px; }
+  .route-line { display: flex; align-items: center; gap: 0; }
+  .stop { flex: none; padding: 14px 20px; border-radius: 14px; background: #fff; color: var(--navy); font-weight: 800; font-size: 1.1rem; }
+  .route-line i { flex: 1; min-width: 32px; height: 4px; background: repeating-linear-gradient(90deg, var(--coral) 0 10px, transparent 10px 20px) 0 0 / 20px 4px; }
+  .route.local .route-line i, .route.local .far { display: none; }
+  .play .route-line i { animation: flow .7s linear infinite; }
+  @keyframes flow { to { background-position: 20px 0; } }
+  .route-say { margin-top: 24px; font-size: 1.35rem; font-weight: 600; line-height: 1.4; min-height: 4.2em; text-wrap: pretty; }
+  .route-notes { display: grid; gap: 14px; margin-top: 24px; padding-top: 24px; border-top: 1px solid var(--line); color: var(--muted); }
+  .route-notes b, .plain b { color: var(--ink); font-weight: 700; }
 
-  .trust-diagram {
-    font-family: var(--font-mono);
-    font-size: 0.85rem;
-    background: var(--bg);
-    border: 1px solid var(--border);
-    border-radius: 12px;
-    padding: 26px;
-  }
-  .flow-row { display: flex; align-items: center; gap: 10px; margin-bottom: 4px; flex-wrap: wrap; }
-  .flow-node {
-    background: var(--surface-2);
-    border: 1px solid var(--border);
-    border-radius: 8px;
-    padding: 8px 12px;
-    color: var(--ink);
-    font-size: 0.82rem;
-  }
-  .flow-node.you { border-color: var(--azure); color: var(--azure); }
-  .flow-node.provider { border-color: var(--coral-dim); color: var(--coral); }
-  .flow-node.local { border-color: #4CB874; color: #69CF91; }
-  .flow-arrow { color: var(--faint); }
-  .flow-x { color: var(--faint); text-align: center; padding: 6px 0 10px 42px; font-size: 0.78rem; }
-  .flow-label {
-    color: var(--faint);
-    font-size: 0.72rem;
-    letter-spacing: .12em;
-    margin: 0 0 8px;
-    text-transform: uppercase;
-  }
-  .flow-label.cloud { margin-top: 22px; }
+  #offline { padding-top: 0; }
+  .sizes { margin-top: 48px; display: grid; gap: 30px; }
+  .size { display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: 6px 40px; align-items: end; }
+  .size dt { font-weight: 800; font-size: 1.25rem; line-height: 1.25; }
+  .size dt span { display: block; font-weight: 400; font-size: 1rem; color: var(--muted); }
+  .size dd { display: flex; align-items: flex-end; gap: 18px; font-weight: 850; font-size: clamp(2rem, 5vw, 3.8rem); line-height: .9; letter-spacing: -.04em; white-space: nowrap; }
+  .size dd::before { content: ""; width: calc(var(--w) * (100% - 280px)); height: 44px; border-radius: 10px; background: var(--coral-fill); }
+  .size dd small { font-size: .42em; font-weight: 700; letter-spacing: 0; margin-left: -10px; }
+  .plain { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px 48px; margin-top: 56px; padding-top: 28px; border-top: 1px solid var(--line); color: var(--muted); }
 
-  /* ---------- Final CTA ---------- */
-  .cta-final {
-    text-align: center;
-    padding-block: 96px;
-  }
-  .cta-final h2 { font-size: clamp(1.8rem, 4vw, 2.6rem); margin-bottom: 18px; }
-  .cta-final p { color: var(--muted); font-size: 1.08rem; max-width: 52ch; margin: 0 auto 34px; }
-  .cta-final .hero-actions { justify-content: center; }
+  /* Settings: the real windows, one at a time */
+  .settings { background: var(--bg-2); }
+  .viewer { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 32px 64px; margin-top: 52px; align-items: start; }
+  .tabs { display: none; }
+  .js .tabs { display: grid; }
+  .tab { min-height: 48px; padding: 8px 0; border: 0; border-bottom: 1px solid var(--line); background: none; color: var(--muted); font-weight: 600; font-size: 1.1rem; text-align: left; }
+  .tab:hover { color: var(--ink); }
+  .tab[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--coral); box-shadow: 0 1px 0 var(--coral); font-weight: 800; }
+  .panes { display: grid; gap: 40px; }
+  .js .pane:not(.on) { display: none; }
+  .pane figcaption { margin-top: 16px; color: var(--muted); }
+  .pane a { display: block; width: fit-content; max-width: 100%; border-radius: 12px; overflow: hidden; border: 1px solid #3C527B; cursor: zoom-in; }
+  .pane img { width: 760px; height: auto; }
+  .code-window { max-width: 762px; border: 1px solid #3C527B; border-radius: 12px; overflow: hidden; background: #0B1526; }
+  .code-bar { display: flex; align-items: center; justify-content: space-between; padding: 10px 12px 10px 20px; border-bottom: 1px solid #3C527B; font: 600 1rem var(--mono); color: var(--muted); }
+  .copy-btn { min-height: 38px; padding: 0 16px; border: 1px solid #5A76A8; border-radius: 19px; background: none; color: var(--ink); font: 600 .95rem var(--font); }
+  .copy-btn:hover { background: var(--bg-2); }
+  .code-body { margin: 0; padding: 22px 20px 26px; overflow-x: auto; font: 400 1rem/1.75 var(--mono); color: var(--ink); }
+  .code-body code { font: inherit; white-space: pre; }
+  .tok-key { color: #9DB9EE; }
+  .tok-punc { color: #8FA0BD; }
+  .tok-str { color: #F3C98B; }
+  .shot-zoom { padding: 0; border: 0; border-radius: 12px; background: none; max-width: 96vw; max-height: 94vh; overflow: auto; }
+  .shot-zoom::backdrop { background: rgba(5, 10, 20, .86); }
+  .shot-zoom img { width: auto; max-width: none; height: auto; cursor: zoom-out; }
 
-  /* ---------- Footer ---------- */
-  .site-footer {
-    border-top: 1px solid var(--border);
-    padding-block: 44px;
-  }
-  .footer-grid {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 24px;
-    flex-wrap: wrap;
-  }
-  .footer-logo img { height: 22px; width: auto; }
-  .footer-links { display: flex; gap: 26px; flex-wrap: wrap; list-style: none; margin: 0; padding: 0; }
-  .footer-links a { color: var(--muted); text-decoration: none; font-size: 0.9rem; display: inline-flex; align-items: center; gap: 8px; }
+  /* Privacy */
+  .trust-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 64px; margin-top: 48px; }
+  .trust-list li { padding-block: 26px; border-top: 2px solid var(--navy); }
+  .trust-list b { display: block; font-weight: 800; font-size: 1.3rem; letter-spacing: -.015em; margin-bottom: 6px; }
+  .trust-list span { color: var(--navy-muted); }
+  .studio-note { margin-top: 40px; max-width: 74ch; font-size: 1.12rem; color: var(--navy-muted); }
+  .studio-note cite { display: block; margin-top: 8px; font-style: normal; font-size: 1rem; }
+
+  /* Compare */
+  .cmp-wrap { margin-top: 44px; overflow-x: auto; }
+  .cmp-table { width: 100%; min-width: 820px; border-collapse: collapse; text-align: left; font-size: 1rem; line-height: 1.45; }
+  .cmp-table th, .cmp-table td { padding: 16px 20px 16px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+  .cmp-table thead th { color: var(--muted); font-weight: 600; }
+  .cmp-table tbody th { font-weight: 700; }
+  .cmp-table tbody td { color: var(--muted); }
+  .cmp-table tbody tr:first-child th { color: var(--coral); font-weight: 800; font-size: 1.15rem; }
+  .cmp-table tbody tr:first-child td { color: var(--ink); }
+  .cmp-table tbody tr:first-child > * { border-bottom: 2px solid var(--coral); }
+  .notes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px 64px; margin-top: 44px; }
+  .notes h3 { font-size: 1.2rem; }
+  .notes p { margin-top: 6px; color: var(--muted); }
+
+  /* FAQ */
+  #faq { padding-top: 0; }
+  .faq { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 8fr); gap: 32px 64px; }
+  .faq-item { border-top: 1px solid var(--line); }
+  .faq-item:last-child { border-bottom: 1px solid var(--line); }
+  .faq-item > summary { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 18px 0; list-style: none; cursor: pointer; font-weight: 700; font-size: 1.15rem; line-height: 1.35; }
+  .faq-item > summary::-webkit-details-marker { display: none; }
+  .faq-item > summary::after { content: "+"; flex: none; font-size: 1.6rem; font-weight: 400; line-height: 1; color: var(--coral); }
+  .faq-item[open] > summary::after { content: "\2212"; }
+  .faq-item > summary:hover { color: var(--coral); }
+  .faq-a { padding-bottom: 22px; max-width: 70ch; color: var(--muted); }
+
+  /* Last call */
+  .cta-final { background: var(--coral-fill); color: #fff; padding-block: 88px; }
+  .cta-final .container { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 32px 48px; }
+  .cta-final p { margin-top: 12px; font-size: 1.12rem; }
+  .cta-final .btn-main { background: var(--navy); }
+  .cta-final .btn-main:hover { background: #1B2E4C; }
+  .cta-final .btn-quiet { color: #fff; text-decoration-color: #fff; }
+  .cta-final .hero-actions { margin: 0; }
+  .cta-final :focus-visible { outline-color: #fff; }
+
+  /* Footer */
+  .site-footer { padding-block: 48px 96px; color: var(--muted); }
+  .footer-grid { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 24px 48px; }
+  .footer-logo img { height: 24px; width: auto; }
+  .footer-links { display: flex; flex-wrap: wrap; gap: 6px 24px; }
+  .footer-links a { display: inline-flex; align-items: center; gap: 8px; min-height: 32px; text-decoration: none; }
   .footer-links a:hover { color: var(--ink); }
-  .footer-links img { width: 17px; height: 17px; filter: invert(1) brightness(1.6); }
-  .footer-fleet-label { color: var(--faint); font-size: 0.76rem; font-family: var(--font-mono); letter-spacing: 0.06em; text-transform: uppercase; margin: 26px 0 12px; text-align: center; }
-  .footer-fleet { justify-content: center; }
-  .footer-meta { color: var(--faint); font-size: 0.82rem; font-family: var(--font-mono); margin-top: 22px; text-align: center; }
+  .footer-links img { width: 17px; height: 17px; }
+  .footer-fleet { margin-top: 28px; padding-top: 24px; border-top: 1px solid var(--line); display: flex; flex-wrap: wrap; align-items: center; gap: 6px 24px; }
+  .footer-meta { margin-top: 20px; font-size: .95rem; }
 
-  /* ---------- Responsive ---------- */
-  @media (max-width: 980px){
-    .hero-grid { grid-template-columns: 1fr; }
-    .hero { padding-top: 40px; }
-    .feature-grid { grid-template-columns: repeat(2, 1fr); }
-    .card.wide { grid-column: span 2; }
-    .config-section .container { grid-template-columns: 1fr; }
-    .config-copy { order: 1; }
-    .code-window { order: 2; }
-    .provider-strip { grid-template-columns: repeat(3, 1fr); }
-    .shots { grid-template-columns: 1fr; }
-    .trust { padding: 34px 26px; }
-    .trust-grid { grid-template-columns: 1fr; }
+  @media (max-width: 1040px) {
+    .hero-top { grid-template-columns: minmax(0, 1fr); }
+    .hero-sub { max-width: 40ch; }
+    .do, .engines, .faq { grid-template-columns: minmax(0, 1fr); }
+    .viewer { grid-template-columns: minmax(0, 1fr); }
+    .js .tabs { display: flex; gap: 0 22px; overflow-x: auto; scrollbar-width: none; }
+    .tab { flex: none; white-space: nowrap; }
+    .route-say { min-height: 0; }
+    .demo iframe { height: 760px; }
   }
-
-  @media (max-width: 680px){
+  @media (max-width: 760px) {
+    :root { --lw-bar: 60px; }
+    body { font-size: 16.5px; }
+    .container { padding-inline: 20px; }
+    .section { padding-block: 76px; }
+    .nav { gap: 12px; justify-content: space-between; }
     .nav-links { display: none; }
-    .nav-toggle { display: flex; }
-    .feature-grid { grid-template-columns: 1fr; }
-    .card.wide { grid-column: span 1; }
-    .provider-strip { grid-template-columns: repeat(2, 1fr); }
-    .section { padding-block: 60px; }
-    .hero { padding-bottom: 50px; }
-    .footer-grid { flex-direction: column; align-items: flex-start; }
+    .hero { padding-top: 20px; padding-bottom: 64px; }
+    .hero-top { gap: 18px; }
+    .hero-sub { font-size: 1.08rem; }
+    .hero-actions { margin-top: 16px; }
+    .demo { margin-top: 26px; }
+    .demo iframe { height: 660px; }
+    .about, .plain, .trust-list, .notes { grid-template-columns: minmax(0, 1fr); }
+    .do { padding-block: 34px; }
+    .keys { grid-template-columns: minmax(0, 1fr); gap: 24px; }
+    .race div { grid-template-columns: minmax(0, 1fr); gap: 2px; padding: 12px 16px; }
+    .fixes, .apps { grid-template-columns: minmax(0, 1fr); }
+    .scene { min-height: 0; }
+    .size { grid-template-columns: minmax(0, 1fr); }
+    .size dd::before { width: calc(var(--w) * (100% - 150px)); height: 30px; }
+    .engine span { font-size: .92rem; text-align: right; }
   }
-  /* FAQ, collapsed. Eight expanded answers were a third of this page's words and all
-     of them below the fold; a summary row per question keeps the coverage (and the
-     FAQPage rich result) without the wall. Same pattern as RepoYeti and SageThumbs.
-     Every answer is also in the FAQPage JSON-LD, so nothing is lost by collapsing. */
-  .faq-list{display:grid;gap:9px;max-width:840px}
-  .faq-item{background:var(--surface);border:1px solid var(--border);border-radius:10px}
-  .faq-item>summary{cursor:pointer;list-style:none;padding:14px 16px;font-weight:600;color:var(--ink);display:flex;align-items:center;gap:12px;transition:color .15s}
-  .faq-item>summary::-webkit-details-marker{display:none}
-  .faq-item>summary::after{content:"+";margin-left:auto;font-size:17px;line-height:1;color:var(--muted)}
-  .faq-item[open]>summary::after{content:"\2212"}
-  .faq-item>summary:hover{color:var(--coral)}
-  .faq-item>summary:focus-visible{outline:2px solid var(--coral);outline-offset:-2px;border-radius:10px}
-  .faq-a{padding:0 16px 15px;margin:0;color:var(--muted);line-height:1.6;max-width:72ch}
-  .studio-note{margin:28px 0 0;padding:18px 22px;background:var(--surface);border:1px solid var(--border);border-left:3px solid var(--coral);border-radius:14px;color:var(--muted);font-size:.96rem;line-height:1.55;max-width:72ch}
-  .studio-note cite{display:block;margin-top:8px;font-style:normal;font-size:.84rem;color:var(--faint)}
-  .cmp-wrap{margin-top:26px;background:var(--surface);border:1px solid var(--border);border-radius:14px;overflow-x:auto}
-  .cmp-table{width:100%;border-collapse:collapse;font-size:.92rem;min-width:640px;text-align:left}
-  .cmp-table th,.cmp-table td{padding:13px 16px;border-bottom:1px solid var(--border);vertical-align:top}
-  .cmp-table thead th{font-family:var(--font-mono);font-size:.76rem;text-transform:uppercase;letter-spacing:.08em;color:var(--faint);background:var(--surface-2)}
-  .cmp-table tbody tr:last-child th,.cmp-table tbody tr:last-child td{border-bottom:0}
-  .cmp-table tbody th{font-weight:700;color:var(--ink)}
-  .cmp-table tbody td{color:var(--muted)}
-  .cmp-table tbody tr:first-child{background:rgba(46,125,246,0.08)}
-  .cmp-table tbody tr:first-child th{color:var(--azure)}
+  @media (max-width: 380px) {
+    .nav { padding-inline: 14px; gap: 10px; }
+    .brand { font-size: 1.04rem; gap: 7px; }
+    .brand img { width: 26px; height: 26px; border-radius: 6px; }
+    .btn-small { flex: none; padding: 0 13px; font-size: .95rem; }
+    .btn-small svg { display: none; }
+    .stop { padding: 12px 14px; font-size: 1rem; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    html { scroll-behavior: auto; }
+    *, *::before, *::after { animation: none !important; transition: none !important; }
+  }
 </style>
 <style>
 /* Back to the parent studio: a bare arrow at the top left of the page.
@@ -681,7 +334,6 @@
 /* A full-header-height band with the icon centred in it, so the arrow sits on
    the header's centreline by construction. --lw-bar is that header's measured
    height; the four sites run 59 to 72px, so no shared constant fits. */
-:root{--lw-bar:72px}
 a.lw-parent{position:fixed;top:0;left:.55rem;z-index:1000;display:inline-flex;align-items:center;justify-content:center;width:1.9rem;height:var(--lw-bar,64px);color:inherit;opacity:.45;text-decoration:none;-webkit-tap-highlight-color:transparent;transition:opacity .15s ease}
 a.lw-parent:hover,a.lw-parent:focus-visible{opacity:1}
 a.lw-parent svg{display:block}
@@ -896,475 +548,343 @@ a.lw-parent:hover .lw-tip,a.lw-parent:focus-visible .lw-tip{opacity:1;visibility
 <header class="site-header">
   <nav class="nav container" aria-label="Primary">
     <span class="lw-home-group"><a class="brand" href="#top">
-      <img src="assets/icon-96.webp" alt="" width="30" height="30">
-      <span class="brand-name">QuickDictate<span class="dim">.exe</span></span>
+      <img src="assets/icon-96.webp" alt="" width="32" height="32">
+      QuickDictate
     </a></span>
     <ul class="nav-links">
       <li><a href="#features">Features</a></li>
       <li><a href="#privacy">Privacy</a></li>
       <li><a href="https://github.com/LunarWerxs/QuickDictate">GitHub</a></li>
     </ul>
-    <a class="nav-cta" data-dl="win-x64" href="https://github.com/LunarWerxs/QuickDictate/releases/latest/download/quickdictate.exe" download><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 5.07 10.34 4.06v7.18H3zM10.34 12.41v7.2L3 18.6v-6.19zM11.49 3.9 21 2.5v8.74h-9.51zM21 12.41v8.74l-9.51-1.36v-7.38z"/></svg>Download</a>
+    <a class="btn btn-main btn-small" data-dl="win-x64" href="https://github.com/LunarWerxs/QuickDictate/releases/latest/download/quickdictate.exe" download><svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 5.07 10.34 4.06v7.18H3zM10.34 12.41v7.2L3 18.6v-6.19zM11.49 3.9 21 2.5v8.74h-9.51zM21 12.41v8.74l-9.51-1.36v-7.38z"/></svg>Download</a>
   </nav>
 </header>
 
 <main id="top">
 
-  <!-- ============ HERO ============ -->
   <section class="hero container" aria-labelledby="hero-heading">
-    <div class="hero-grid">
+    <div class="hero-top">
+      <h1 id="hero-heading">Talk instead of type, in any app.</h1>
       <div>
-        <p class="eyebrow">quickdictate · <span class="js-app-version">v1.8.0</span> · windows 10/11 x64</p>
-        <h1 id="hero-heading">Press a key, talk, and your words land <span class="accent">wherever your cursor already is.</span></h1>
-        <p class="hero-sub" id="about">QuickDictate is a Windows 10/11 tray app for voice dictation: hold a hotkey, speak, and type into any focused app using six cloud providers or three offline models.</p>
+        <p class="hero-sub">Press a key, talk, and your words land wherever your cursor already is.</p>
         <div class="hero-actions">
-          <a class="btn btn-primary" data-dl="win-x64" href="https://github.com/LunarWerxs/QuickDictate/releases/latest/download/quickdictate.exe" download aria-label="Download QuickDictate for Windows 10 and 11, 64-bit">
-            <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 5.07 10.34 4.06v7.18H3zM10.34 12.41v7.2L3 18.6v-6.19zM11.49 3.9 21 2.5v8.74h-9.51zM21 12.41v8.74l-9.51-1.36v-7.38z"/></svg>
-            Download for Windows
-          </a>
-          <a class="btn btn-ghost" href="https://github.com/LunarWerxs/QuickDictate">
-            <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 .5a11.5 11.5 0 0 0-3.64 22.41c.58.1.79-.25.79-.56v-2.15c-3.2.7-3.88-1.36-3.88-1.36-.53-1.33-1.28-1.69-1.28-1.69-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.76 2.7 1.25 3.36.96.1-.75.4-1.26.73-1.55-2.56-.29-5.25-1.28-5.25-5.7 0-1.26.45-2.29 1.19-3.1-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.18 1.18a11 11 0 0 1 5.8 0c2.2-1.49 3.17-1.18 3.17-1.18.64 1.59.24 2.76.12 3.05.74.81 1.18 1.84 1.18 3.1 0 4.43-2.7 5.4-5.27 5.69.42.36.78 1.07.78 2.16v3.2c0 .31.21.67.8.56A11.5 11.5 0 0 0 12 .5Z"/></svg>
-            View on GitHub
-          </a>
-        </div>
-        <div class="hero-meta">
-          <span><svg width="14" height="14" viewBox="0 0 24 24" fill="none"><path d="M12 21s-7-4.6-9.5-9C1 8.5 2.5 5 6 5c2 0 3.5 1.2 4 2 .5-.8 2-2 4-2 3.5 0 5 3.5 3.5 7-2.5 4.4-9.5 9-9.5 9Z" stroke="currentColor" stroke-width="1.6"/></svg> Free for personal use</span>
-          <span><svg width="14" height="14" viewBox="0 0 24 24" fill="none"><path d="M12 3 4 6v6c0 5 3.4 8.4 8 9 4.6-.6 8-4 8-9V6l-8-3Z" stroke="currentColor" stroke-width="1.6"/></svg> Private by default</span>
-          <span><svg width="14" height="14" viewBox="0 0 24 24" fill="none"><path d="M12 3 4 6v6c0 5 3.4 8.4 8 9 4.6-.6 8-4 8-9V6l-8-3Z" stroke="currentColor" stroke-width="1.6"/><path d="m8.5 12 2.2 2.2 4.8-5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg> Offline local mode</span>
+          <a class="btn btn-main" data-dl="win-x64" href="https://github.com/LunarWerxs/QuickDictate/releases/latest/download/quickdictate.exe" download aria-label="Download QuickDictate for Windows 10 and 11, 64-bit"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 5.07 10.34 4.06v7.18H3zM10.34 12.41v7.2L3 18.6v-6.19zM11.49 3.9 21 2.5v8.74h-9.51zM21 12.41v8.74l-9.51-1.36v-7.38z"/></svg>Download for Windows</a>
+          <a class="btn btn-quiet" href="https://github.com/LunarWerxs/QuickDictate">View on GitHub</a>
         </div>
       </div>
+    </div>
+    <div class="demo" id="demo">
+      <iframe id="demoFrame" src="./app/?embed=1" title="Try QuickDictate live in your browser" allow="microphone; clipboard-write" loading="eager"></iframe>
+      <noscript>The live demo needs JavaScript. The download does not.</noscript>
+    </div>
+    <div class="about" id="about">
+      <p>QuickDictate is a Windows 10/11 tray app for voice dictation: hold a hotkey, speak, and type into any focused app using six cloud providers or three offline models. <strong>Free for personal use. <span class="js-app-version">v1.8.0</span>, 64-bit.</strong></p>
+      <p>The demo cleans up text with the app's own code, inside this page. If you press to talk, your browser's speech service may hear you first, and that can mean the browser maker's servers.</p>
+    </div>
+  </section>
 
-      <div class="term" aria-label="Interactive QuickDictate live browser demo">
-        <div class="term-bar">
-          <span class="term-dot r"></span><span class="term-dot y"></span><span class="term-dot g"></span>
-          <span class="term-title">Try QuickDictate live</span>
-        </div>
-        <iframe class="hero-live-frame" src="./app/?embed=1" title="Try QuickDictate live in your browser" allow="microphone; clipboard-write" loading="eager"></iframe>
+  <section class="section paper" id="features" aria-labelledby="features-heading">
+    <div class="container">
+      <h2 id="features-heading">Does one thing, gets out of the way.</h2>
+      <p class="lead">No sign-up, no dashboard, and no bill for personal use. Your editor, a chat box, a terminal, some random web form. If you can type there, so can QuickDictate.</p>
+
+      <div class="does">
+        <article class="do">
+          <div>
+            <h3>Hold it or tap it</h3>
+            <p>Defaults are <kbd>F13</kbd> and <kbd>F14</kbd>. Keyboard stops at F12? In Settings &gt; Dictation, click the dot in a hotkey box and press any key, combo or mouse button.</p>
+          </div>
+          <div class="scene keys">
+            <div class="key-side">
+              <button class="key" id="keyHold" type="button" aria-label="F13, hold to talk">F13</button>
+              <div class="key-say"><b>Hold to talk</b><span id="holdSay">Try holding it</span></div>
+            </div>
+            <div class="key-side">
+              <button class="key" id="keyTap" type="button" aria-pressed="false" aria-label="F14, tap to start and stop">F14</button>
+              <div class="key-say"><b>Tap to start and stop</b><span id="tapSay">Try tapping it</span></div>
+            </div>
+          </div>
+        </article>
+
+        <article class="do">
+          <div>
+            <h3>"Scratch that"</h3>
+            <p>Said the wrong thing? Say "scratch that" and the last bit deletes itself. No mouse required.</p>
+          </div>
+          <div class="scene" data-play aria-hidden="true">
+            <div class="paperline scratch"><span class="a">Lunch at one on Tuesday.</span><span class="b">Lunch at noon on Wednesday.</span></div>
+            <span class="said">"scratch that"</span>
+          </div>
+        </article>
+
+        <article class="do">
+          <div>
+            <h3>Fixes what it mishears</h3>
+            <p>It mishears "chat gpt" and "github" like everything does. Give it a short fix-list and it handles the rest.</p>
+          </div>
+          <ul class="scene fixes" aria-label="Examples from the fix-list">
+            <li><s>chat gpt</s><b>ChatGPT</b></li>
+            <li><s>github</s><b>GitHub</b></li>
+            <li><s>cloud flyer</s><b>Cloudflare</b></li>
+            <li><s>super bass</s><b>Supabase</b></li>
+          </ul>
+        </article>
+
+        <article class="do">
+          <div>
+            <h3>Feedback that matches the engine</h3>
+            <p>Five cloud engines stream words live. Google and Local finish after release, with clear processing feedback while they work.</p>
+          </div>
+          <div class="scene race" data-play aria-hidden="true">
+            <div><b>Streaming</b><p><span class="w" style="--i:0">Can </span><span class="w" style="--i:1">you </span><span class="w" style="--i:2">send </span><span class="w" style="--i:3">the </span><span class="w" style="--i:4">notes </span><span class="w" style="--i:5">over </span></p></div>
+            <div><b>Google, Local</b><p><i class="spin"></i><span class="whole">Can you send the notes over</span></p></div>
+          </div>
+        </article>
+
+        <article class="do">
+          <div>
+            <h3>Per-app profiles</h3>
+            <p>Dictate one way in your editor and another in Slack. It spots which app you're in and switches on its own.</p>
+          </div>
+          <div class="scene apps">
+            <figure><figcaption>Your editor</figcaption><div class="paperline code">rename the handler before review</div><small>Auto punctuation off</small></figure>
+            <figure><figcaption>Slack</figcaption><div class="paperline">Rename the handler before review.</div><small>Auto punctuation on</small></figure>
+          </div>
+        </article>
       </div>
     </div>
   </section>
 
-  <hr class="divider">
+  <section class="section" id="providers" aria-labelledby="providers-heading">
+    <div class="container">
+      <h2 id="providers-heading">Seven engines. Cloud when you want it, local when you don't.</h2>
+      <p class="lead">Use six bring-your-own-key services, or process audio on your PC with an optional offline model. Switch whenever you like.</p>
+      <div class="engines">
+        <div class="engine-list" role="group" aria-label="Pick an engine to see where your voice goes">
+          <button class="engine" type="button" aria-pressed="true"><b>ElevenLabs</b><span>streaming</span></button>
+          <button class="engine" type="button" aria-pressed="false"><b>Deepgram</b><span>streaming</span></button>
+          <button class="engine" type="button" aria-pressed="false"><b>OpenAI</b><span>streaming</span></button>
+          <button class="engine" type="button" aria-pressed="false"><b>AssemblyAI</b><span>streaming</span></button>
+          <button class="engine" type="button" aria-pressed="false"><b>DashScope</b><span>streaming</span></button>
+          <button class="engine" type="button" aria-pressed="false"><b>Google Cloud</b><span>batch</span></button>
+          <button class="engine" type="button" aria-pressed="false"><b>Local</b><span>offline, no key</span></button>
+        </div>
+        <div class="route" id="route" data-play>
+          <div class="route-line" aria-hidden="true"><span class="stop">Your PC</span><i></i><span class="stop far" id="routeTo">ElevenLabs</span></div>
+          <p class="route-say" id="routeSay" role="status">Your voice goes straight to ElevenLabs, on your own key. Words appear while you talk.</p>
+          <div class="route-notes">
+            <p><b>The app stays small until you choose Local.</b> Model weights download on demand to Local AppData, and delete from Settings any time.</p>
+            <p><b>Stack a few keys for one cloud provider</b> and QuickDictate spreads requests across them, routing around any that go down.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
 
-  <!-- ============ OFFLINE ============ -->
   <section class="section" id="offline" aria-labelledby="offline-heading">
     <div class="container">
-      <div class="section-head">
-        <p class="eyebrow">// offline mode</p>
-        <h2 id="offline-heading">Go fully offline, without turning setup into a project.</h2>
-        <p>Pick Local in Settings, install one model, and keep every recording on your PC. No key and no QuickDictate account required.</p>
-      </div>
-
-      <div class="feature-grid">
-        <div class="card blue">
-          <div class="card-icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none"><path d="M5 7.5A2.5 2.5 0 0 1 7.5 5h9A2.5 2.5 0 0 1 19 7.5v9a2.5 2.5 0 0 1-2.5 2.5h-9A2.5 2.5 0 0 1 5 16.5v-9Z" stroke="currentColor" stroke-width="1.6"/><path d="M9 2v3m6-3v3M9 19v3m6-3v3M2 9h3m-3 6h3m14-6h3m-3 6h3" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></div>
-          <h3>Three local models</h3>
-          <p><strong>Cohere Transcribe Q5</strong>, 1.65 GiB, accuracy-first. <strong>Whisper Large v3 Turbo Q5</strong>, 591 MiB, broadest languages. <strong>Parakeet TDT v3 Q5</strong>, 524 MiB, fastest.</p>
-        </div>
-        <div class="card">
-          <div class="card-icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none"><path d="M12 3v12m0 0-4-4m4 4 4-4M5 20h14" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
-          <h3>One-click model management</h3>
-          <p>Install, cancel or delete any model in Settings. Downloads are verified before use.</p>
-        </div>
-        <div class="card blue">
-          <div class="card-icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none"><path d="M12 3a9 9 0 1 0 9 9" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><path d="M12 7v5l3 2" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><path d="M17 3h4v4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
-          <h3>Warm, visible, and ready</h3>
-          <p>The model prewarms and stays ready. Switching back to cloud releases its RAM and VRAM.</p>
-        </div>
-      </div>
-
-      <div class="provider-note">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none"><path d="M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11Z" stroke="currentColor" stroke-width="1.6"/></svg>
+      <h2 id="offline-heading">Go fully offline, without turning setup into a project.</h2>
+      <p class="lead">Pick Local in Settings, install one model, and keep every recording on your PC. No key and no QuickDictate account required.</p>
+      <dl class="sizes">
+        <div class="size"><dt>Cohere Transcribe Q5 <span>Accuracy-first</span></dt><dd style="--w:1">1.65 <small>GiB</small></dd></div>
+        <div class="size"><dt>Whisper Large v3 Turbo Q5 <span>Broadest languages</span></dt><dd style="--w:.35">591 <small>MiB</small></dd></div>
+        <div class="size"><dt>Parakeet TDT v3 Q5 <span>Fastest</span></dt><dd style="--w:.31">524 <small>MiB</small></dd></div>
+      </dl>
+      <div class="plain">
+        <p><b>One-click model management.</b> Install, cancel or delete any model in Settings. Downloads are verified before use.</p>
+        <p><b>Warm, visible, and ready.</b> The model prewarms and stays ready. Switching back to cloud releases its RAM and VRAM.</p>
         <p><b>Stays light over long sessions,</b> with bounded buffers and less idle polling.</p>
       </div>
-
-      <div class="section-shot">
-        <div class="shot-window">
-          <div class="shot-bar">
-            <span class="term-dot r"></span><span class="term-dot y"></span><span class="term-dot g"></span>
-            <span class="shot-title">Settings: Offline models</span>
-          </div>
-          <div class="shot-body">
-            <a href="assets/local-models.webp" class="shot-zoom-open"><img src="assets/local-models.webp" loading="lazy" decoding="async" alt="QuickDictate offline models manager showing Cohere Transcribe, Whisper Large v3 Turbo, and Parakeet TDT v3" width="760" height="600"></a>
-          </div>
-          <p class="shot-caption">Pick Cohere, Whisper, or Parakeet and manage downloads right in Settings.</p>
-        </div>
-      </div>
     </div>
   </section>
 
-  <hr class="divider">
-
-  <!-- ============ FEATURES ============ -->
-  <section class="section" id="features" aria-labelledby="features-heading">
+  <section class="section settings" id="config" aria-labelledby="config-heading">
     <div class="container">
-      <div class="section-head">
-        <p class="eyebrow">// features</p>
-        <h2 id="features-heading">Does one thing, gets out of the way.</h2>
-        <p>No sign-up, no dashboard, and no bill for personal use.</p>
-      </div>
-
-      <div class="feature-grid">
-        <div class="card">
-          <div class="card-icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none"><path d="M12 2a4 4 0 0 0-4 4v6a4 4 0 0 0 8 0V6a4 4 0 0 0-4-4Z" stroke="currentColor" stroke-width="1.7"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4m-3 0h6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg></div>
-          <h3>Cloud or fully local</h3>
-          <p>Bring a key to one of six cloud services, or install an optional local model and keep your audio on the PC.</p>
+      <h2 id="config-heading">One small Settings window. Plain JSON underneath.</h2>
+      <p class="lead">Paste a cloud key, or pick Local and install a model with no key at all.</p>
+      <div class="viewer">
+        <div class="tabs" role="tablist" aria-label="Settings pages">
+          <button class="tab" type="button" role="tab" id="t-app" aria-controls="p-app" aria-selected="true">Providers</button>
+          <button class="tab" type="button" role="tab" id="t-dict" aria-controls="p-dict" aria-selected="false" tabindex="-1">Dictation</button>
+          <button class="tab" type="button" role="tab" id="t-rep" aria-controls="p-rep" aria-selected="false" tabindex="-1">Replacements</button>
+          <button class="tab" type="button" role="tab" id="t-off" aria-controls="p-off" aria-selected="false" tabindex="-1">Offline models</button>
+          <button class="tab" type="button" role="tab" id="t-keys" aria-controls="p-keys" aria-selected="false" tabindex="-1">Key manager</button>
+          <button class="tab" type="button" role="tab" id="t-sys" aria-controls="p-sys" aria-selected="false" tabindex="-1">System &amp; privacy</button>
+          <button class="tab" type="button" role="tab" id="t-json" aria-controls="p-json" aria-selected="false" tabindex="-1">settings.json</button>
         </div>
-        <div class="card blue">
-          <div class="card-icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none"><path d="M4 7h16M4 12h16M4 17h10" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg></div>
-          <h3>Types into any window</h3>
-          <p>Your editor, a chat box, a terminal, some random web form. If you can type there, so can QuickDictate.</p>
-        </div>
-        <div class="card">
-          <div class="card-icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none"><path d="M13 2 4 14h7l-1 8 9-12h-7l1-8Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg></div>
-          <h3>Feedback that matches the engine</h3>
-          <p>Five cloud engines stream words live. Google and Local finish after release, with clear processing feedback while they work.</p>
-        </div>
-
-        <div class="card blue wide">
-          <div class="card-icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none"><path d="M12 20V10m0 0 5 5m-5-5-5 5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 4h16" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></div>
-          <h3>Hold it or tap it</h3>
-          <p>Hold to talk or tap to start and stop. Defaults are <kbd>F13</kbd> and <kbd>F14</kbd>. Keyboard stops at F12? In Settings &gt; Dictation, click the dot in a hotkey box and press any key, combo or mouse button.</p>
-        </div>
-        <div class="card">
-          <div class="card-icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none"><path d="M5 12h14M5 12l4-4M5 12l4 4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
-          <h3>"Scratch that"</h3>
-          <p>Said the wrong thing? Say "scratch that" and the last bit deletes itself. No mouse required.</p>
-        </div>
-
-        <div class="card">
-          <div class="card-icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none"><path d="M4 6h16M4 6l2 13h12l2-13M9 10v6m6-6v6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
-          <h3>Fixes what it mishears</h3>
-          <p>It mishears "chat gpt" and "github" like everything does. Give it a short fix-list and it handles the rest.</p>
-        </div>
-        <div class="card blue wide">
-          <div class="card-icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none"><rect x="3" y="4" width="7" height="16" rx="1.5" stroke="currentColor" stroke-width="1.6"/><rect x="14" y="4" width="7" height="9" rx="1.5" stroke="currentColor" stroke-width="1.6"/></svg></div>
-          <h3>Per-app profiles</h3>
-          <p>Dictate one way in your editor and another in Slack. It spots which app you're in and switches on its own.</p>
-        </div>
-      </div>
-
-      <div class="shots section-shots">
-        <div class="shot-window">
-          <div class="shot-bar">
-            <span class="term-dot r"></span><span class="term-dot y"></span><span class="term-dot g"></span>
-            <span class="shot-title">Settings: Dictation</span>
-          </div>
-          <div class="shot-body">
+        <div class="panes">
+          <figure class="pane on" id="p-app" role="tabpanel" aria-labelledby="t-app">
+            <a href="assets/settings.webp" class="shot-zoom-open"><img src="assets/settings.webp" loading="lazy" decoding="async" alt="QuickDictate Settings Application tab showing the speech-to-text provider picker, key manager, and everyday toggles" width="760" height="600"></a>
+            <figcaption>Switch between six cloud providers or Local from one screen.</figcaption>
+          </figure>
+          <figure class="pane" id="p-dict" role="tabpanel" aria-labelledby="t-dict">
             <a href="assets/dictation.webp" class="shot-zoom-open"><img src="assets/dictation.webp" loading="lazy" decoding="async" alt="QuickDictate Settings Dictation tab showing language, toggle and hold hotkeys, audio ducking, and formatting options" width="760" height="600"></a>
-          </div>
-          <p class="shot-caption">Language, hotkeys, and formatting without hunting through menus.</p>
-        </div>
-
-        <div class="shot-window">
-          <div class="shot-bar">
-            <span class="term-dot r"></span><span class="term-dot y"></span><span class="term-dot g"></span>
-            <span class="shot-title">Settings: Replacements</span>
-          </div>
-          <div class="shot-body">
+            <figcaption>Language, hotkeys, and formatting without hunting through menus.</figcaption>
+          </figure>
+          <figure class="pane" id="p-rep" role="tabpanel" aria-labelledby="t-rep">
             <a href="assets/text-replacements.webp" class="shot-zoom-open"><img src="assets/text-replacements.webp" loading="lazy" decoding="async" alt="QuickDictate text-replacements editor showing a table of misheard phrases mapped to corrected text" width="760" height="600"></a>
-          </div>
-          <p class="shot-caption">Teach it your custom terms and fixes once.</p>
-        </div>
-      </div>
-    </div>
-  </section>
-
-  <hr class="divider">
-
-  <!-- ============ CONFIG SNIPPET ============ -->
-  <section class="section config-section" id="config" aria-labelledby="config-heading">
-    <div class="container">
-      <div class="config-copy">
-        <p class="eyebrow">// simple settings</p>
-        <h2 id="config-heading">One small Settings window. Plain JSON underneath.</h2>
-        <p>Paste a cloud key, or pick Local and install a model with no key at all.</p>
-        <ul>
-          <li>
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="m5 12 5 5 9-10" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-            <span><b>Local is managed in the app.</b> Pick Cohere, Whisper or Parakeet, then install, cancel, switch, or delete it from the same screen.</span>
-          </li>
-          <li>
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="m5 12 5 5 9-10" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-            <span><b>Got more than one cloud key?</b> It rotates through them and routes around keys that are dead or throttled.</span>
-          </li>
-          <li>
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="m5 12 5 5 9-10" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-            <span><b>It's just a file</b>, so back it up, throw it in git, or copy it to a new machine in seconds.</span>
-          </li>
-        </ul>
-      </div>
-
-      <div class="code-window">
-        <div class="code-bar">
-          <span class="term-dot r"></span><span class="term-dot y"></span><span class="term-dot g"></span>
-          <span class="code-filename">settings.json</span>
-          <button class="copy-btn" id="copyBtn" type="button" aria-label="Copy settings.json to clipboard">
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" id="copyIcon"><rect x="9" y="9" width="11" height="11" rx="2" stroke="currentColor" stroke-width="1.7"/><path d="M5 15V5a2 2 0 0 1 2-2h10" stroke="currentColor" stroke-width="1.7"/></svg>
-            <span id="copyLabel">Copy</span>
-          </button>
-        </div>
-        <pre class="code-body"><code id="configCode">{<span class="tok-punc"></span>
+            <figcaption>Teach it your custom terms and fixes once.</figcaption>
+          </figure>
+          <figure class="pane" id="p-off" role="tabpanel" aria-labelledby="t-off">
+            <a href="assets/local-models.webp" class="shot-zoom-open"><img src="assets/local-models.webp" loading="lazy" decoding="async" alt="QuickDictate offline models manager showing Cohere Transcribe, Whisper Large v3 Turbo, and Parakeet TDT v3" width="760" height="600"></a>
+            <figcaption><b>Local is managed in the app.</b> Pick Cohere, Whisper or Parakeet, then install, cancel, switch, or delete it from the same screen.</figcaption>
+          </figure>
+          <figure class="pane" id="p-keys" role="tabpanel" aria-labelledby="t-keys">
+            <a href="assets/keys.webp" class="shot-zoom-open"><img src="assets/keys.webp" loading="lazy" decoding="async" alt="QuickDictate API key manager modal showing add, bulk add, and test all controls" width="760" height="600"></a>
+            <figcaption><b>Got more than one cloud key?</b> It rotates through them and routes around keys that are dead or throttled.</figcaption>
+          </figure>
+          <figure class="pane" id="p-sys" role="tabpanel" aria-labelledby="t-sys">
+            <a href="assets/system.webp" class="shot-zoom-open"><img src="assets/system.webp" loading="lazy" decoding="async" alt="QuickDictate Settings System tab showing diagnostics, privacy switches, and MCP AI tool setup with Advanced enabled" width="760" height="600"></a>
+            <figcaption>Diagnostics, logs, and privacy toggles under your control.</figcaption>
+          </figure>
+          <figure class="pane" id="p-json" role="tabpanel" aria-labelledby="t-json">
+            <div class="code-window">
+              <div class="code-bar">
+                <span>settings.json</span>
+                <button class="copy-btn" id="copyBtn" type="button" aria-label="Copy settings.json to clipboard"><span id="copyLabel">Copy</span></button>
+              </div>
+              <pre class="code-body" tabindex="0"><code id="configCode">{<span class="tok-punc"></span>
   <span class="tok-key">"stt_provider"</span><span class="tok-punc">:</span> <span class="tok-str provider">"local"</span><span class="tok-punc">,</span>
   <span class="tok-key">"local_model"</span><span class="tok-punc">:</span> <span class="tok-str">"cohere-q5"</span><span class="tok-punc">,</span>
   <span class="tok-key">"language"</span><span class="tok-punc">:</span> <span class="tok-str">"en-US"</span><span class="tok-punc">,</span>
   <span class="tok-key">"mode"</span><span class="tok-punc">:</span> <span class="tok-str">"toggle"</span><span class="tok-punc">,</span>
   <span class="tok-key">"toggle_hotkey"</span><span class="tok-punc">:</span> <span class="tok-str">"f14"</span>
 }</code></pre>
-      </div>
-    </div>
-  </section>
-
-  <hr class="divider">
-
-  <!-- ============ PROVIDERS ============ -->
-  <section class="section" id="providers" aria-labelledby="providers-heading">
-    <div class="container">
-      <div class="section-head">
-        <p class="eyebrow">// providers</p>
-        <h2 id="providers-heading">Seven engines. Cloud when you want it, local when you don't.</h2>
-        <p>Use six bring-your-own-key services, or process audio on your PC with an optional offline model. Switch whenever you like.</p>
-      </div>
-
-      <div class="provider-strip">
-        <div class="provider-chip"><span class="p-name">ElevenLabs</span><span class="p-tag">streaming</span></div>
-        <div class="provider-chip"><span class="p-name">Deepgram</span><span class="p-tag">streaming</span></div>
-        <div class="provider-chip"><span class="p-name">OpenAI</span><span class="p-tag">streaming</span></div>
-        <div class="provider-chip"><span class="p-name">AssemblyAI</span><span class="p-tag">streaming</span></div>
-        <div class="provider-chip"><span class="p-name">DashScope</span><span class="p-tag">streaming</span></div>
-        <div class="provider-chip"><span class="p-name">Google Cloud</span><span class="p-tag">batch</span></div>
-        <div class="provider-chip local"><span class="p-name">Local</span><span class="p-tag">offline · no key</span></div>
-      </div>
-
-      <div class="provider-note">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none"><path d="M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11Z" stroke="currentColor" stroke-width="1.6"/></svg>
-        <p><b>The app stays small until you choose Local.</b> Model weights download on demand to Local AppData, and delete from Settings any time.</p>
-      </div>
-      <div class="provider-note">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none"><path d="M4 7h16M4 12h16M4 17h10" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
-        <p><b>Stack a few keys for one cloud provider</b> and QuickDictate spreads requests across them, routing around any that go down.</p>
-      </div>
-
-      <div class="shots section-shots">
-        <div class="shot-window">
-          <div class="shot-bar">
-            <span class="term-dot r"></span><span class="term-dot y"></span><span class="term-dot g"></span>
-            <span class="shot-title">Settings: Providers</span>
-          </div>
-          <div class="shot-body">
-            <a href="assets/settings.webp" class="shot-zoom-open"><img src="assets/settings.webp" loading="lazy" decoding="async" alt="QuickDictate Settings Application tab showing the speech-to-text provider picker, key manager, and everyday toggles" width="760" height="600"></a>
-          </div>
-          <p class="shot-caption">Switch between six cloud providers or Local from one screen.</p>
-        </div>
-
-        <div class="shot-window">
-          <div class="shot-bar">
-            <span class="term-dot r"></span><span class="term-dot y"></span><span class="term-dot g"></span>
-            <span class="shot-title">Settings: Key manager</span>
-          </div>
-          <div class="shot-body">
-            <a href="assets/keys.webp" class="shot-zoom-open"><img src="assets/keys.webp" loading="lazy" decoding="async" alt="QuickDictate API key manager modal showing add, bulk add, and test all controls" width="760" height="600"></a>
-          </div>
-          <p class="shot-caption">Stack multiple API keys per provider with automatic failover.</p>
-        </div>
-      </div>
-    </div>
-  </section>
-
-  <hr class="divider">
-
-  <!-- ============ PRIVACY / TRUST ============ -->
-  <section class="section" id="privacy" aria-labelledby="privacy-heading">
-    <div class="container">
-      <div class="trust">
-        <div class="trust-grid">
-          <div>
-            <p class="eyebrow">// privacy</p>
-            <h2 id="privacy-heading">Choose cloud, or keep every word local.</h2>
-            <p class="lead">Local keeps audio on your PC. Cloud sends it straight to the one service you chose, on your key. No server in the middle.</p>
-            <ul class="trust-list">
-              <li>
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="m5 12 5 5 9-10" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-                <div><b>Fully offline when you want it</b><span class="d">Microphone audio is processed on this PC. No API key or internet connection is needed after installation.</span></div>
-              </li>
-              <li>
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="m5 12 5 5 9-10" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-                <div><b>Bring your own cloud provider</b><span class="d">Use a key from a service you trust. QuickDictate adds no account, proxy, or subscription.</span></div>
-              </li>
-              <li>
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="m5 12 5 5 9-10" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-                <div><b>Verified updates, if enabled</b><span class="d">The optional daily GitHub check can install a new version automatically only after its download is verified.</span></div>
-              </li>
-              <li>
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="m5 12 5 5 9-10" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-                <div><b>Free for personal use</b><span class="d">Free for personal and qualified non-profit use under the Proprietary License, with no account and no subscription; commercial use is a subscription, US$19.99 a year or US$1.99 a month per installation.</span></div>
-              </li>
-            </ul>
-          </div>
-
-          <div class="shot-window">
-            <div class="shot-bar">
-              <span class="term-dot r"></span><span class="term-dot y"></span><span class="term-dot g"></span>
-              <span class="shot-title">Settings: System &amp; privacy</span>
             </div>
-            <div class="shot-body">
-              <a href="assets/system.webp" class="shot-zoom-open"><img src="assets/system.webp" loading="lazy" decoding="async" alt="QuickDictate Settings System tab showing diagnostics, privacy switches, and MCP AI tool setup with Advanced enabled" width="760" height="600"></a>
-            </div>
-            <p class="shot-caption">Diagnostics, logs, and privacy toggles under your control.</p>
-          </div>
+            <figcaption><b>It's just a file</b>, so back it up, throw it in git, or copy it to a new machine in seconds.</figcaption>
+          </figure>
         </div>
       </div>
-      <article aria-label="LunarWerx studio note">
-        <blockquote class="studio-note">"QuickDictate puts six bring-your-own-key cloud providers and three offline local models behind one global hotkey, so your voice types into any Windows app without a subscription or account."<cite>- Michael Griswold, LunarWerx</cite></blockquote>
-      </article>
     </div>
   </section>
 
-  <hr class="divider">
+  <section class="section paper" id="privacy" aria-labelledby="privacy-heading">
+    <div class="container">
+      <h2 id="privacy-heading">Choose cloud, or keep every word local.</h2>
+      <p class="lead">Local keeps audio on your PC. Cloud sends it straight to the one service you chose, on your key. No server in the middle.</p>
+      <ul class="trust-list">
+        <li><b>Fully offline when you want it</b><span>Microphone audio is processed on this PC. No API key or internet connection is needed after installation.</span></li>
+        <li><b>Bring your own cloud provider</b><span>Use a key from a service you trust. QuickDictate adds no account, proxy, or subscription.</span></li>
+        <li><b>Verified updates, if enabled</b><span>The optional daily GitHub check can install a new version automatically only after its download is verified.</span></li>
+        <li><b>Free for personal use</b><span>Free for personal and qualified non-profit use under the Proprietary License, with no account and no subscription; commercial use is a subscription, US$19.99 a year or US$1.99 a month per installation.</span></li>
+      </ul>
+      <figure class="studio-note" aria-label="LunarWerx studio note"><blockquote>"QuickDictate puts six bring-your-own-key cloud providers and three offline local models behind one global hotkey, so your voice types into any Windows app without a subscription or account."<cite>- Michael Griswold, LunarWerx</cite></blockquote></figure>
+    </div>
+  </section>
 
-  <!-- ============ COMPARISON ============ -->
   <section class="section" id="compare" aria-labelledby="compare-heading">
     <div class="container">
-      <div class="section-head">
-        <p class="eyebrow">// how it compares</p>
-        <h2 id="compare-heading">Where QuickDictate fits next to the alternatives</h2>
-        <p>Windows already ships a dictation tool, and a few other apps solve overlapping problems. Here's how QuickDictate differs, based on each project's own public documentation.</p>
-      </div>
-
-      <div class="feature-grid">
-        <div class="card">
-          <h3>Windows Voice Access &amp; Voice Typing</h3>
-          <p>Free in Windows 11, but neither Voice Access nor Voice Typing lets you pick an engine, stack API keys, or set per-app profiles.</p>
-        </div>
-        <div class="card blue">
-          <h3>Talon Voice</h3>
-          <p>Free and donation-supported, built around hands-free system control rather than a choice of cloud engines.</p>
-        </div>
-        <div class="card">
-          <h3>Dragon Professional</h3>
-          <p>Nuance's Windows-only dictation software: paid and licensed, pricing on request. QuickDictate is free and takes whichever cloud engine you prefer, or none.</p>
-        </div>
-        <div class="card blue wide">
-          <h3>Wispr Flow</h3>
-          <p>Freemium: 2,000 free desktop words a week, then a paid Flow Pro subscription. QuickDictate has no cap, and personal use has no subscription.</p>
-        </div>
-      </div>
-
+      <h2 id="compare-heading">Where QuickDictate fits next to the alternatives</h2>
+      <p class="lead">Windows already ships a dictation tool, and a few other apps solve overlapping problems. Here's how QuickDictate differs, based on each project's own public documentation.</p>
       <div class="cmp-wrap" tabindex="0" role="region" aria-label="QuickDictate feature comparison table">
-        <table class="cmp-table">
-          <thead>
-            <tr>
-              <th scope="col">Tool</th>
-              <th scope="col">Cloud BYOK engines</th>
-              <th scope="col">Local offline models</th>
-              <th scope="col">Key stacking &amp; per-app profiles</th>
-              <th scope="col">Pricing</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr>
-              <th scope="row">QuickDictate</th>
-              <td>6 providers (ElevenLabs, Deepgram, OpenAI, AssemblyAI, DashScope, Google)</td>
-              <td>3 models (Cohere, Whisper, Parakeet)</td>
-              <td>Yes</td>
-              <td>Free personal; work US$19.99/yr or US$1.99/mo</td>
-            </tr>
-            <tr>
-              <th scope="row">Windows Voice Access</th>
-              <td>No (Windows speech only)</td>
-              <td>Windows speech only</td>
-              <td>No</td>
-              <td>Free in Windows 11</td>
-            </tr>
-            <tr>
-              <th scope="row">Talon Voice</th>
-              <td>No</td>
-              <td>Built-in command engine</td>
-              <td>No cloud key stacking</td>
-              <td>Free, donation-supported</td>
-            </tr>
-            <tr>
-              <th scope="row">Dragon Professional</th>
-              <td>No</td>
-              <td>Proprietary Windows engine</td>
-              <td>No cloud BYOK</td>
-              <td>Paid license (pricing on request)</td>
-            </tr>
-            <tr>
-              <th scope="row">Wispr Flow</th>
-              <td>No (hosted service)</td>
-              <td>No</td>
-              <td>Managed subscription</td>
-              <td>2,000 free words/week, then Flow Pro</td>
-            </tr>
-          </tbody>
-        </table>
+      <table class="cmp-table">
+        <thead>
+          <tr>
+            <th scope="col">Tool</th>
+            <th scope="col">Cloud BYOK engines</th>
+            <th scope="col">Local offline models</th>
+            <th scope="col">Key stacking &amp; per-app profiles</th>
+            <th scope="col">Pricing</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <th scope="row">QuickDictate</th>
+            <td>6 providers (ElevenLabs, Deepgram, OpenAI, AssemblyAI, DashScope, Google)</td>
+            <td>3 models (Cohere, Whisper, Parakeet)</td>
+            <td>Yes</td>
+            <td>Free personal; work US$19.99/yr or US$1.99/mo</td>
+          </tr>
+          <tr>
+            <th scope="row">Windows Voice Access</th>
+            <td>No (Windows speech only)</td>
+            <td>Windows speech only</td>
+            <td>No</td>
+            <td>Free in Windows 11</td>
+          </tr>
+          <tr>
+            <th scope="row">Talon Voice</th>
+            <td>No</td>
+            <td>Built-in command engine</td>
+            <td>No cloud key stacking</td>
+            <td>Free, donation-supported</td>
+          </tr>
+          <tr>
+            <th scope="row">Dragon Professional</th>
+            <td>No</td>
+            <td>Proprietary Windows engine</td>
+            <td>No cloud BYOK</td>
+            <td>Paid license (pricing on request)</td>
+          </tr>
+          <tr>
+            <th scope="row">Wispr Flow</th>
+            <td>No (hosted service)</td>
+            <td>No</td>
+            <td>Managed subscription</td>
+            <td>2,000 free words/week, then Flow Pro</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+      <div class="notes">
+        <div><h3>Windows Voice Access &amp; Voice Typing</h3><p>Free in Windows 11, but neither Voice Access nor Voice Typing lets you pick an engine, stack API keys, or set per-app profiles.</p></div>
+        <div><h3>Talon Voice</h3><p>Free and donation-supported, built around hands-free system control rather than a choice of cloud engines.</p></div>
+        <div><h3>Dragon Professional</h3><p>Nuance's Windows-only dictation software: paid and licensed, pricing on request. QuickDictate is free and takes whichever cloud engine you prefer, or none.</p></div>
+        <div><h3>Wispr Flow</h3><p>Freemium: 2,000 free desktop words a week, then a paid Flow Pro subscription. QuickDictate has no cap, and personal use has no subscription.</p></div>
       </div>
     </div>
   </section>
 
-  <hr class="divider">
-
-  <!-- ============ FAQ ============ -->
   <section class="section" id="faq" aria-labelledby="faq-heading">
-    <div class="container">
-      <div class="section-head">
-        <p class="eyebrow">// faq</p>
-        <h2 id="faq-heading">Questions people ask</h2>
-        <p>Short, straight answers.</p>
-      </div>
-
-      <div class="faq-list">
-              <details class="faq-item">
-        <summary>Is QuickDictate free?</summary>
-        <p class="faq-a">Yes, QuickDictate is free for personal and qualified non-profit use under the Proprietary License, with no subscription, no QuickDictate account, and no monthly bill; commercial, business, and government use is licensed per installation as a subscription (must remain active to continue commercial use): <a href="https://checkout.connections.icu/licence/e51d0115-9780-4547-9f92-49d462e484a8">US$19.99 a year</a> or <a href="https://checkout.connections.icu/licence/955db7f6-6561-4a30-85d7-569ea3b3ff20">US$1.99 a month</a> from LunarWerx LLC. Cloud audio goes only to the engine you pick: a provider you already use, with your own key, or, only if you choose it, Connections Dictation, LunarWerx's own optional engine. Local mode processes everything on your PC.</p>
-      </details>
-              <details class="faq-item">
-        <summary>Does QuickDictate work offline?</summary>
-        <p class="faq-a">Yes. Choose Local in Settings, install one model, and keep every recording on your PC; no API key or internet connection is needed after installation. QuickDictate offers three local models: Cohere Transcribe Q5, a 1.65 GiB accuracy-first default, Whisper Large v3 Turbo Q5, a 591 MiB option with the broadest language coverage, and Parakeet TDT v3 Q5, a 524 MiB option that is the fastest and covers 25 European languages.</p>
-      </details>
-              <details class="faq-item">
-        <summary>Which speech-to-text providers can I use?</summary>
-        <p class="faq-a">QuickDictate supports six bring-your-own-key cloud services: ElevenLabs, Deepgram, OpenAI, AssemblyAI, DashScope, and Google Cloud, plus an optional fully offline Local mode with no key at all. Five cloud engines stream words as you talk; Google Cloud and Local finish after you release the hotkey, with clear processing feedback while they work.</p>
-      </details>
-              <details class="faq-item">
-        <summary>What operating systems does QuickDictate support?</summary>
-        <p class="faq-a">QuickDictate runs on Windows 10 and Windows 11, 64-bit, as a small tray app. Hold the F13 hotkey to talk, or tap F14 to toggle recording on and off, and your speech types directly into whatever app has focus: an editor, a chat box, a terminal, or a web form. No F13 or F14 on your keyboard? Pick any other key, combo or mouse button in Settings &gt; Dictation.</p>
-      </details>
-              <details class="faq-item">
-        <summary>Does QuickDictate require an account or collect my data?</summary>
-        <p class="faq-a">No QuickDictate account, no sign-up, and no dashboard. With Local selected, audio is processed entirely on your PC. With a bring-your-own-key provider, it goes directly to only the service you chose, using your own key, and never reaches us. Only if you choose Connections Dictation (which needs a Connections sign-in) does audio go to LunarWerx's own Connections service to be transcribed. If you turn on the optional AI polish pass, the transcript text, never the audio, goes to the AI service you set for it. The only thing QuickDictate sends on its own is a once-a-day update check, which carries the app version and nothing that identifies you, and you can switch it off. An anonymized usage rollup (word and dictation totals, which providers you use) exists too, and it is off until you turn it on.</p>
-      </details>
-              <details class="faq-item">
-        <summary>Can I use multiple API keys with one provider?</summary>
-        <p class="faq-a">Yes. If you stack a few keys for one cloud provider, QuickDictate spreads requests across them and automatically routes around any key that is dead or throttled. Settings also let you install, select, cancel a download for, or delete any local model at any time.</p>
-      </details>
-              <details class="faq-item">
-        <summary>How is QuickDictate different from Windows' built-in dictation or Dragon?</summary>
-        <p class="faq-a">Windows Voice Access dictates offline for free but only through Windows' own speech engine, and Dragon Professional is a paid, Windows-only licensed product with pricing available on request. QuickDictate instead lets you pick from six bring-your-own-key cloud engines or three offline models, typing into any focused app with global hotkeys and per-app profiles.</p>
-      </details>
-              <details class="faq-item">
-        <summary>What does QuickDictate cost?</summary>
-        <p class="faq-a">QuickDictate itself is free for personal and qualified non-profit use (Proprietary License), with no subscription, no QuickDictate account and no feature held back for a paid tier; using it at work needs an active subscription licence, US$19.99 a year or US$1.99 a month per PC. If you choose a cloud provider, you pay that provider directly under your own API key at its own pricing; Local mode's three offline models are free to download and run, with no key or account needed at all.</p>
-      </details>
+    <div class="container faq">
+      <h2 id="faq-heading">Questions people ask</h2>
+      <div>
+        <details class="faq-item">
+          <summary>Is QuickDictate free?</summary>
+          <p class="faq-a">Yes, QuickDictate is free for personal and qualified non-profit use under the Proprietary License, with no subscription, no QuickDictate account, and no monthly bill; commercial, business, and government use is licensed per installation as a subscription (must remain active to continue commercial use): <a href="https://checkout.connections.icu/licence/e51d0115-9780-4547-9f92-49d462e484a8">US$19.99 a year</a> or <a href="https://checkout.connections.icu/licence/955db7f6-6561-4a30-85d7-569ea3b3ff20">US$1.99 a month</a> from LunarWerx LLC. Cloud audio goes only to the engine you pick: a provider you already use, with your own key, or, only if you choose it, Connections Dictation, LunarWerx's own optional engine. Local mode processes everything on your PC.</p>
+        </details>
+        <details class="faq-item">
+          <summary>Does QuickDictate work offline?</summary>
+          <p class="faq-a">Yes. Choose Local in Settings, install one model, and keep every recording on your PC; no API key or internet connection is needed after installation. QuickDictate offers three local models: Cohere Transcribe Q5, a 1.65 GiB accuracy-first default, Whisper Large v3 Turbo Q5, a 591 MiB option with the broadest language coverage, and Parakeet TDT v3 Q5, a 524 MiB option that is the fastest and covers 25 European languages.</p>
+        </details>
+        <details class="faq-item">
+          <summary>Which speech-to-text providers can I use?</summary>
+          <p class="faq-a">QuickDictate supports six bring-your-own-key cloud services: ElevenLabs, Deepgram, OpenAI, AssemblyAI, DashScope, and Google Cloud, plus an optional fully offline Local mode with no key at all. Five cloud engines stream words as you talk; Google Cloud and Local finish after you release the hotkey, with clear processing feedback while they work.</p>
+        </details>
+        <details class="faq-item">
+          <summary>What operating systems does QuickDictate support?</summary>
+          <p class="faq-a">QuickDictate runs on Windows 10 and Windows 11, 64-bit, as a small tray app. Hold the F13 hotkey to talk, or tap F14 to toggle recording on and off, and your speech types directly into whatever app has focus: an editor, a chat box, a terminal, or a web form. No F13 or F14 on your keyboard? Pick any other key, combo or mouse button in Settings &gt; Dictation.</p>
+        </details>
+        <details class="faq-item">
+          <summary>Does QuickDictate require an account or collect my data?</summary>
+          <p class="faq-a">No QuickDictate account, no sign-up, and no dashboard. With Local selected, audio is processed entirely on your PC. With a bring-your-own-key provider, it goes directly to only the service you chose, using your own key, and never reaches us. Only if you choose Connections Dictation (which needs a Connections sign-in) does audio go to LunarWerx's own Connections service to be transcribed. If you turn on the optional AI polish pass, the transcript text, never the audio, goes to the AI service you set for it. The only thing QuickDictate sends on its own is a once-a-day update check, which carries the app version and nothing that identifies you, and you can switch it off. An anonymized usage rollup (word and dictation totals, which providers you use) exists too, and it is off until you turn it on.</p>
+        </details>
+        <details class="faq-item">
+          <summary>Can I use multiple API keys with one provider?</summary>
+          <p class="faq-a">Yes. If you stack a few keys for one cloud provider, QuickDictate spreads requests across them and automatically routes around any key that is dead or throttled. Settings also let you install, select, cancel a download for, or delete any local model at any time.</p>
+        </details>
+        <details class="faq-item">
+          <summary>How is QuickDictate different from Windows' built-in dictation or Dragon?</summary>
+          <p class="faq-a">Windows Voice Access dictates offline for free but only through Windows' own speech engine, and Dragon Professional is a paid, Windows-only licensed product with pricing available on request. QuickDictate instead lets you pick from six bring-your-own-key cloud engines or three offline models, typing into any focused app with global hotkeys and per-app profiles.</p>
+        </details>
+        <details class="faq-item">
+          <summary>What does QuickDictate cost?</summary>
+          <p class="faq-a">QuickDictate itself is free for personal and qualified non-profit use (Proprietary License), with no subscription, no QuickDictate account and no feature held back for a paid tier; using it at work needs an active subscription licence, US$19.99 a year or US$1.99 a month per PC. If you choose a cloud provider, you pay that provider directly under your own API key at its own pricing; Local mode's three offline models are free to download and run, with no key or account needed at all.</p>
+        </details>
       </div>
     </div>
   </section>
 
-  <!-- ============ FINAL CTA ============ -->
-  <section class="cta-final container">
-    <p class="eyebrow" style="justify-content:center;">// ready when you are</p>
-    <h2>Ready to stop typing so much?</h2>
-    <p><span class="js-app-version">v1.8.0</span> is free for personal use, Windows 10 and 11.</p>
-    <div class="hero-actions">
-      <a class="btn btn-primary" data-dl="win-x64" href="https://github.com/LunarWerxs/QuickDictate/releases/latest/download/quickdictate.exe" download aria-label="Download QuickDictate for Windows 10 and 11, 64-bit">
-        <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 5.07 10.34 4.06v7.18H3zM10.34 12.41v7.2L3 18.6v-6.19zM11.49 3.9 21 2.5v8.74h-9.51zM21 12.41v8.74l-9.51-1.36v-7.38z"/></svg>
-        Download for Windows
-      </a>
-      <a class="btn btn-ghost" href="https://github.com/LunarWerxs/QuickDictate">
-        <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 .5a11.5 11.5 0 0 0-3.64 22.41c.58.1.79-.25.79-.56v-2.15c-3.2.7-3.88-1.36-3.88-1.36-.53-1.33-1.28-1.69-1.28-1.69-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.76 2.7 1.25 3.36.96.1-.75.4-1.26.73-1.55-2.56-.29-5.25-1.28-5.25-5.7 0-1.26.45-2.29 1.19-3.1-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.18 1.18a11 11 0 0 1 5.8 0c2.2-1.49 3.17-1.18 3.17-1.18.64 1.59.24 2.76.12 3.05.74.81 1.18 1.84 1.18 3.1 0 4.43-2.7 5.4-5.27 5.69.42.36.78 1.07.78 2.16v3.2c0 .31.21.67.8.56A11.5 11.5 0 0 0 12 .5Z"/></svg>
-        View on GitHub
-      </a>
+  <section class="cta-final">
+    <div class="container">
+      <div>
+        <h2>Ready to stop typing so much?</h2>
+        <p><span class="js-app-version">v1.8.0</span> is free for personal use, Windows 10 and 11.</p>
+      </div>
+      <div class="hero-actions">
+        <a class="btn btn-main" data-dl="win-x64" href="https://github.com/LunarWerxs/QuickDictate/releases/latest/download/quickdictate.exe" download aria-label="Download QuickDictate for Windows 10 and 11, 64-bit"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 5.07 10.34 4.06v7.18H3zM10.34 12.41v7.2L3 18.6v-6.19zM11.49 3.9 21 2.5v8.74h-9.51zM21 12.41v8.74l-9.51-1.36v-7.38z"/></svg>Download for Windows</a>
+        <a class="btn btn-quiet" href="https://github.com/LunarWerxs/QuickDictate">View on GitHub</a>
+      </div>
     </div>
   </section>
 
@@ -1389,17 +909,101 @@ a.lw-parent:hover .lw-tip,a.lw-parent:focus-visible .lw-tip{opacity:1;visibility
         <li><a href="/contact.html">Contact</a></li>
       </ul>
     </div>
-    <p class="footer-fleet-label">Also from LunarWerx Studios</p>
     <ul class="footer-links footer-fleet">
+      <li>Also from LunarWerx Studios</li>
       <li><a href="https://repoyeti.com">RepoYeti</a></li>
       <li><a href="https://sagethumbs.lunarwerx.com">SageThumbs</a></li>
       <li><a href="https://rolodexter.lunarwerx.com">RoloDexter</a></li>
       <li><a href="https://normwind.lunarwerx.com">NormWind</a></li>
     </ul>
-    <p class="footer-meta">Free for personal and qualified non-profit use. Not affiliated with any provider listed above. · Last updated: <time datetime="2026-12-19">2026-12-19</time></p>
+    <p class="footer-meta">Free for personal and qualified non-profit use. Not affiliated with any provider listed above. · Last updated: <time datetime="2026-12-21">2026-12-21</time></p>
   </div>
 </footer>
 
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+
+  // The demo frame says how tall it is, so nothing in it is cut off or left floating.
+  var frame = $('demoFrame');
+  addEventListener('message', function (e) {
+    if (e.origin !== location.origin || e.source !== frame.contentWindow) return;
+    var h = e.data && Number(e.data.qdHeight);
+    if (h > 200 && h < 2000) frame.style.height = h + 'px';
+  });
+
+  var head = document.querySelector('.site-header');
+  var mark = function () { head.classList.toggle('stuck', scrollY > 8); };
+  addEventListener('scroll', mark, { passive: true });
+  mark();
+
+  // Small scenes move only while they are on screen.
+  if ('IntersectionObserver' in window) {
+    var seen = new IntersectionObserver(function (list) {
+      list.forEach(function (e) { e.target.classList.toggle('play', e.isIntersecting); });
+    }, { threshold: 0.3 });
+    document.querySelectorAll('[data-play]').forEach(function (el) { seen.observe(el); });
+  }
+
+  // F13: talk while it is down. F14: one tap starts, the next stops.
+  var hold = $('keyHold'), tap = $('keyTap');
+  function setHold(on) {
+    if (on === hold.classList.contains('live')) return;
+    hold.classList.toggle('down', on);
+    hold.classList.toggle('live', on);
+    $('holdSay').textContent = on ? 'Listening' : 'Let go, words typed';
+  }
+  hold.addEventListener('pointerdown', function (e) { if (e.button === 0) { hold.setPointerCapture(e.pointerId); setHold(true); } });
+  ['pointerup', 'pointercancel', 'lostpointercapture', 'blur'].forEach(function (n) { hold.addEventListener(n, function () { setHold(false); }); });
+  hold.addEventListener('keydown', function (e) { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); setHold(true); } });
+  hold.addEventListener('keyup', function (e) { if (e.key === ' ' || e.key === 'Enter') setHold(false); });
+  hold.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+  tap.addEventListener('click', function () {
+    var on = tap.getAttribute('aria-pressed') !== 'true';
+    tap.setAttribute('aria-pressed', on);
+    tap.classList.toggle('down', on);
+    tap.classList.toggle('live', on);
+    $('tapSay').textContent = on ? 'Listening, tap to stop' : 'Stopped, words typed';
+  });
+
+  // Pick an engine, see where the sound goes.
+  var engines = document.querySelectorAll('.engine');
+  engines.forEach(function (b) {
+    b.addEventListener('click', function () {
+      engines.forEach(function (o) { o.setAttribute('aria-pressed', o === b); });
+      var name = b.querySelector('b').textContent, kind = b.querySelector('span').textContent;
+      var local = name === 'Local';
+      $('route').classList.toggle('local', local);
+      $('routeTo').textContent = name;
+      $('routeSay').textContent = local
+        ? 'Your voice stays on your PC. No key, no internet. Text arrives after you let go.'
+        : 'Your voice goes straight to ' + name + ', on your own key. ' +
+          (kind === 'batch' ? 'Text arrives after you let go.' : 'Words appear while you talk.');
+    });
+  });
+
+  // Settings pages: click, or arrow keys along the tabs.
+  var tabs = [].slice.call(document.querySelectorAll('.tab'));
+  function pick(t, focus) {
+    tabs.forEach(function (o) {
+      var on = o === t;
+      o.setAttribute('aria-selected', on);
+      o.tabIndex = on ? 0 : -1;
+      $(o.getAttribute('aria-controls')).classList.toggle('on', on);
+    });
+    if (focus) t.focus();
+  }
+  tabs.forEach(function (t, i) {
+    t.addEventListener('click', function () { pick(t); });
+    t.addEventListener('keydown', function (e) {
+      var d = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key];
+      if (!d) return;
+      e.preventDefault();
+      pick(tabs[(i + d + tabs.length) % tabs.length], true);
+    });
+  });
+})();
+</script>
 <dialog class="shot-zoom" id="shotZoom" aria-label="Screenshot at full size"><img alt=""></dialog>
 <script>
   // A screenshot opens at its real size in a dialog; a click anywhere or Esc closes it. Without
