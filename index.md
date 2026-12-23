@@ -2,7 +2,7 @@
 
 > Voice typing for Windows: press a hotkey, talk, and your words type into any app. Bring your own cloud speech-to-text key or dictate offline with local models. No subscription.
 
-Last updated: 2026-12-19. Current version: 1.8.0. Publisher: LunarWerx Studios (LunarWerx LLC).
+Last updated: 2026-12-22. Current version: 1.8.3. Publisher: LunarWerx Studios (LunarWerx LLC).
 Canonical URL: https://quickdictate.lunarwerx.com/
 Pricing (machine-readable): https://quickdictate.lunarwerx.com/pricing.md
 Download: https://github.com/LunarWerxs/QuickDictate/releases/latest

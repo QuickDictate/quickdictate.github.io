@@ -4,6 +4,12 @@ Notable changes to the QuickDictate landing page. Newest first. The format loose
 follows [Keep a Changelog](https://keepachangelog.com/). This tracks the *website*;
 the app has its own changelog in [LunarWerxs/QuickDictate](https://github.com/LunarWerxs/QuickDictate/blob/main/CHANGELOG.md).
 
+## 2026-12-22
+
+### Changed
+
+- **App 1.8.3 everywhere the version shows** (hero, closing line, structured data, `index.md`).
+
 ## 2026-12-19
 
 ### Changed
