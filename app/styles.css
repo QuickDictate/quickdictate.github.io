@@ -943,6 +943,21 @@ button, input, select, textarea {
   .download-btn span {
     display: none;
   }
+  .topbar {
+    padding: 0 12px;
+    gap: 8px;
+  }
+  .topbar-left {
+    gap: 8px;
+  }
+  .topbar-actions {
+    gap: 6px;
+  }
+}
+@media (max-width: 480px) {
+  .brand span {
+    display: none;
+  }
 }
 
 /* ---------- Embedded demo: four windows, one cursor (QuickDictate home page) ---------- */

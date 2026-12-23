@@ -312,11 +312,13 @@
     .size dd::before { width: calc(var(--w) * (100% - 150px)); height: 30px; }
     .engine span { font-size: .92rem; text-align: right; }
   }
-  @media (max-width: 380px) {
-    .nav { padding-inline: 14px; gap: 10px; }
-    .brand { font-size: 1.04rem; gap: 7px; }
+  @media (max-width: 440px) {
+    .nav { padding-inline: 12px; gap: 6px; }
+    .lw-home-group { padding-left: 1.9rem !important; }
+    .brand { font-size: 1.02rem; gap: 7px; }
     .brand img { width: 26px; height: 26px; border-radius: 6px; }
-    .btn-small { flex: none; padding: 0 13px; font-size: .95rem; }
+    .nav-actions { gap: 6px !important; }
+    .btn-small { flex: none; min-height: 38px; padding: 0 11px; font-size: .9rem; }
     .btn-small svg { display: none; }
     .stop { padding: 12px 14px; font-size: 1rem; }
   }
@@ -556,7 +558,10 @@ a.lw-parent:hover .lw-tip,a.lw-parent:focus-visible .lw-tip{opacity:1;visibility
       <li><a href="#privacy">Privacy</a></li>
       <li><a href="https://github.com/LunarWerxs/QuickDictate">GitHub</a></li>
     </ul>
-    <a class="btn btn-main btn-small" data-dl="win-x64" href="https://github.com/LunarWerxs/QuickDictate/releases/latest/download/quickdictate.exe" download><svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 5.07 10.34 4.06v7.18H3zM10.34 12.41v7.2L3 18.6v-6.19zM11.49 3.9 21 2.5v8.74h-9.51zM21 12.41v8.74l-9.51-1.36v-7.38z"/></svg>Download</a>
+    <div class="nav-actions" style="display:flex;align-items:center;gap:10px;flex-shrink:0">
+      <a class="btn btn-main btn-small" data-dl="win-x64" href="https://github.com/LunarWerxs/QuickDictate/releases/latest/download/quickdictate.exe" download><svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 5.07 10.34 4.06v7.18H3zM10.34 12.41v7.2L3 18.6v-6.19zM11.49 3.9 21 2.5v8.74h-9.51zM21 12.41v8.74l-9.51-1.36v-7.38z"/></svg>Download</a>
+      <span style="display:inline-flex;align-items:center;gap:2px;flex-shrink:0"><lunarwerx-apps current="quickdictate"></lunarwerx-apps><lunarwerx-signin></lunarwerx-signin></span>
+    </div>
   </nav>
 </header>
 
@@ -1252,5 +1257,6 @@ a.lw-parent:hover .lw-tip,a.lw-parent:focus-visible .lw-tip{opacity:1;visibility
   } catch (e) {}
 })();
 </script>
+<script defer src="https://lunarwerx.com/launcher.js"></script>
 </body>
 </html>
