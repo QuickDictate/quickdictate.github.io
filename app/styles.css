@@ -13,9 +13,10 @@
   --border-subtle: #29292e;
   --ink: #f4f4f6;
   --muted: #9e9ea7;
-  --faint: #6e6e77;
+  --faint: #8e8e98;
   --accent: #4f86f7;
-  --accent-hover: #6495f8;
+  --accent-fill: #356ad6; /* white text needs the darker blue */
+  --accent-fill-hover: #3066d0;
   --accent-soft: rgba(79, 134, 247, 0.16);
   --accent-nav: #2a436d;
   --live: #e05a56;
@@ -420,14 +421,14 @@ button, input, select, textarea {
 }
 
 .quiet-btn.primary {
-  background: var(--accent);
-  border-color: var(--accent);
+  background: var(--accent-fill);
+  border-color: var(--accent-fill);
   color: #fff;
 }
 
 .quiet-btn.primary:hover {
-  background: var(--accent-hover);
-  border-color: var(--accent-hover);
+  background: var(--accent-fill-hover);
+  border-color: var(--accent-fill-hover);
 }
 
 [hidden] {
@@ -759,14 +760,14 @@ button, input, select, textarea {
 }
 
 .btn-primary {
-  background: var(--accent);
-  border-color: var(--accent);
+  background: var(--accent-fill);
+  border-color: var(--accent-fill);
   color: #fff;
 }
 
 .btn-primary:hover:not(:disabled) {
-  background: var(--accent-hover);
-  border-color: var(--accent-hover);
+  background: var(--accent-fill-hover);
+  border-color: var(--accent-fill-hover);
 }
 
 .inline-row {

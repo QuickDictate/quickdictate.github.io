@@ -4,6 +4,27 @@ Notable changes to the QuickDictate landing page. Newest first. The format loose
 follows [Keep a Changelog](https://keepachangelog.com/). This tracks the *website*;
 the app has its own changelog in [LunarWerxs/QuickDictate](https://github.com/LunarWerxs/QuickDictate/blob/main/CHANGELOG.md).
 
+## 2026-12-25
+
+### Changed
+
+- **Browser app: German, Polish, Spanish, French and Japanese use a multilingual Whisper model.** The
+  default model only knows English. Local AI cannot detect a language, and now says so.
+- **Grey text and blue buttons have enough contrast** in the browser app.
+- **The FAQ and both llms files name every request the app makes on its own**, including the daily
+  configuration check and the release notes after an update.
+- **Per-app profiles and the idle unload are described as they work**: you add a profile for an app,
+  and the local model unloads after 10 idle minutes by default.
+
+### Fixed
+
+- **Browser app: letting go early no longer repeats your last dictation or leaves the microphone on.**
+- **Browser app with Deepgram: the last words, punctuation and error messages arrive.**
+- Space presses the button you tabbed to instead of starting the microphone.
+- A blocked microphone says so and stops, instead of still showing "Listening".
+- Clearing the history and resetting your rules ask first, and a failed load keeps your rules.
+- The Download button has a name for screen readers on phones.
+
 ## 2026-12-22
 
 ### Changed

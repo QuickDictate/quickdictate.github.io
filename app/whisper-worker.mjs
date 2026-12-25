@@ -2,13 +2,15 @@
  * Offline Whisper worker for QuickDictate in the browser.
  *
  * Loads @huggingface/transformers from a pinned jsDelivr ESM build, runs
- * onnx-community/whisper-base.en with WebGPU when available (falling back to
- * quantized WASM), and caches model weights via the browser Cache API.
+ * onnx-community/whisper-base.en (or the multilingual whisper-base) with WebGPU when
+ * available (falling back to quantized WASM), and caches model weights via the browser
+ * Cache API.
  */
 
 import { env, pipeline } from 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.5.1';
 
-const MODEL_ID = 'onnx-community/whisper-base.en';
+// The page names the model when it loads; each worker serves only one.
+let modelId = 'onnx-community/whisper-base.en';
 const SILENCE_RMS_THRESHOLD = 0.005;
 
 // Always fetch from Hugging Face Hub and cache locally in browser Cache API.
@@ -92,7 +94,7 @@ async function createPipeline(device) {
       ? { encoder_model: 'fp32', decoder_model_merged: 'fp32' }
       : { encoder_model: 'q8', decoder_model_merged: 'q8' };
 
-  return pipeline('automatic-speech-recognition', MODEL_ID, {
+  return pipeline('automatic-speech-recognition', modelId, {
     device,
     dtype,
     progress_callback: makeProgressCallback(),
@@ -110,7 +112,7 @@ function computeRms(samples) {
 }
 
 function normalizeToken(word) {
-  return word.toLowerCase().replace(/^[^a-z0-9]+|[^a-z0-9]+$/g, '');
+  return word.toLowerCase().replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '');
 }
 
 /**
@@ -160,15 +162,15 @@ async function ensureLoaded() {
 
   loadPromise = (async () => {
     fileProgress.clear();
-    self.postMessage({ type: 'status', status: 'loading', model: MODEL_ID });
+    self.postMessage({ type: 'status', status: 'loading', model: modelId });
 
     const hasWebGpu = await detectWebGpu();
     if (hasWebGpu) {
       try {
-        self.postMessage({ type: 'status', status: 'loading', device: 'webgpu', model: MODEL_ID });
+        self.postMessage({ type: 'status', status: 'loading', device: 'webgpu', model: modelId });
         transcriber = await createPipeline('webgpu');
         activeDevice = 'webgpu';
-        self.postMessage({ type: 'ready', device: activeDevice, model: MODEL_ID });
+        self.postMessage({ type: 'ready', device: activeDevice, model: modelId });
         return { device: activeDevice };
       } catch (err) {
         // Fall back to quantized WASM if WebGPU shader compilation or adapter fails.
@@ -183,7 +185,7 @@ async function ensureLoaded() {
 
     transcriber = await createPipeline('wasm');
     activeDevice = 'wasm';
-    self.postMessage({ type: 'ready', device: activeDevice, model: MODEL_ID });
+    self.postMessage({ type: 'ready', device: activeDevice, model: modelId });
     return { device: activeDevice };
   })();
 
@@ -197,6 +199,7 @@ async function ensureLoaded() {
 
 self.addEventListener('message', async (event) => {
   const msg = event.data || {};
+  if (msg.model) modelId = msg.model;
 
   if (msg.type === 'load') {
     try {
@@ -229,6 +232,7 @@ self.addEventListener('message', async (event) => {
         no_repeat_ngram_size: 3,
         repetition_penalty: 1.1,
         temperature: 0,
+        ...(msg.language ? { language: msg.language, task: 'transcribe' } : {}),
       });
       const elapsedMs = Math.round(performance.now() - t0);
       const rawText = out && typeof out.text === 'string' ? out.text.trim() : '';

@@ -87,11 +87,6 @@ export async function loadQuickDictateEngine(wasmUrl = './quickdictate_web.wasm'
       return withInput(text, (ptr, len) => ex.qd_polish_worth(ptr, len) === 1);
     },
 
-    polishSystemPrompt() {
-      ex.qd_polish_system_prompt();
-      return readOut();
-    },
-
     polishRequestBody(model, text) {
       return callJsonOut('qd_polish_request_body', JSON.stringify({ model, text }));
     },
@@ -102,44 +97,8 @@ export async function loadQuickDictateEngine(wasmUrl = './quickdictate_web.wasm'
         JSON.stringify({ original, raw_reply: rawReply }),
       );
     },
-
-    spansBegin(epoch, provider) {
-      withInput(provider, (ptr, len) => {
-        ex.qd_spans_begin(BigInt(epoch), ptr, len);
-      });
-    },
-
-    spansMark(markId) {
-      ex.qd_spans_mark(markId);
-    },
-
-    spansAdd(countId, n) {
-      ex.qd_spans_add(countId, BigInt(n));
-    },
-
-    spansRecord() {
-      return callJsonOut('qd_spans_record_json');
-    },
   };
 }
-
-export const SpanMark = {
-  Connected: 0,
-  KeyRelease: 1,
-  SttTail: 2,
-  FinalTranscript: 3,
-  PolishDone: 4,
-  Typed: 5,
-  PasteDone: 6,
-};
-
-export const SpanCount = {
-  SttMessages: 0,
-  PolishTokensIn: 1,
-  PolishTokensOut: 2,
-  AudioBytesSent: 3,
-  AudioSamplesDropped: 4,
-};
 
 /** Wrap raw 16 kHz mono Int16 PCM chunks into a valid RIFF/WAV Blob. */
 export function pcm16ChunksToWav(chunks, sampleRate = 16000) {

@@ -1,10 +1,20 @@
-import { loadQuickDictateEngine, SpanCount, SpanMark, pcm16ChunksToWav } from './engine.mjs';
+import { loadQuickDictateEngine, pcm16ChunksToWav } from './engine.mjs';
 
 const $ = (id) => document.getElementById(id);
 
 const HISTORY_KEY = 'qd_browser_history_v1';
 const SETTINGS_KEY = 'qd_browser_settings_v1';
 const MAX_HISTORY = 50;
+const DEEPGRAM_CLOSE_WAIT_MS = 2500;
+const WHISPER_ENGLISH = 'onnx-community/whisper-base.en';
+const WHISPER_MULTILINGUAL = 'onnx-community/whisper-base';
+// Browser speech errors that will not fix themselves, and what to do about each.
+const SPEECH_BLOCKERS = {
+  'not-allowed': 'Microphone blocked. Allow it for this site in your browser, then try again.',
+  'service-not-allowed': 'Your browser blocked its speech service. Pick another engine in Settings.',
+  'audio-capture': 'No microphone found. Connect one, then try again.',
+  network: 'Browser speech is unreachable. Check your connection or pick another engine in Settings.',
+};
 
 const EMBED = document.body.classList.contains('is-embed');
 const CALM = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -31,7 +41,8 @@ const TAB_META = {
 
 const state = {
   engine: null,
-  epoch: 0,
+  session: 0, // number of the current dictation
+  textSession: 0, // newest dictation a speech service has put words down for
   recording: false,
   busy: false,
   activeEngineMode: null, // engine actually running for current session
@@ -41,6 +52,7 @@ const state = {
   // Vocabulary rows: array of { from, to }
   vocab: [],
   defaultVocab: [],
+  vocabLoaded: false,
   // Persisted history entries: { id, text, engine, ts }
   history: [],
   // AudioWorklet PCM capture
@@ -61,6 +73,7 @@ const state = {
   whisperWorker: null,
   whisperState: 'idle', // 'idle' | 'loading' | 'ready' | 'error'
   whisperDevice: null,
+  whisperModel: WHISPER_ENGLISH,
   whisperProgress: 0,
   whisperSeq: 0,
   whisperPending: new Map(),
@@ -172,7 +185,8 @@ function saveSettings() {
       autoSpace: $('opt-auto-space').checked,
       autoNewline: $('opt-auto-newline').checked,
       voiceCommands: $('opt-voice-commands').checked,
-      vocab: vocabObj,
+      // Until the rules have loaded, keep the ones already stored.
+      vocab: state.vocabLoaded ? vocabObj : loadSavedSettings().vocab,
     };
     localStorage.setItem(SETTINGS_KEY, JSON.stringify(payload));
   } catch {
@@ -264,12 +278,15 @@ function idleStatusText() {
     return 'Your microphone is off until you press this';
   }
   if (mode === 'local-whisper') {
+    if ($('opt-language').value === 'auto' && state.whisperState !== 'loading') {
+      return 'Local AI cannot detect languages and types English. Pick yours in Settings, Dictation.';
+    }
     if (state.whisperState === 'ready') {
       const dev = state.whisperDevice === 'webgpu' ? 'WebGPU' : 'WASM';
       return `${readyText()} Whisper is loaded (${dev}).`;
     }
     if (state.whisperState === 'loading') {
-      return `Warming up local Whisper (${state.whisperProgress}%)`;
+      return warmingText();
     }
     return readyText();
   }
@@ -342,9 +359,6 @@ function commitTranscript(rawText, engineLabel, keepHistory = true) {
   const trimmed = rawText.trim();
   if (!trimmed) return;
 
-  state.engine.spansMark(SpanMark.FinalTranscript);
-  state.engine.spansAdd(SpanCount.SttMessages, 1);
-
   const opts = getPipelineOptions();
   const res = state.engine.processTranscript({
     raw: rawText,
@@ -381,9 +395,27 @@ function commitTranscript(rawText, engineLabel, keepHistory = true) {
 
   state.sessionWords += countWords(res.processed || '');
   setPipCount(state.sessionWords);
-  state.engine.spansMark(SpanMark.Typed);
-  state.engine.spansMark(SpanMark.PasteDone);
   renderOutput();
+}
+
+// True while the dictation with this number is still the one being recorded. Anything that
+// resumes after a wait checks this before it touches the microphone or the page.
+function isLive(session) {
+  return session === state.session && state.recording;
+}
+
+// Final text from a speech service. It can arrive after stop, and is kept unless a newer
+// dictation has already put words down, which would mix the two.
+function deliverFinal(session, text, engineLabel) {
+  if (session < state.textSession) return;
+  state.textSession = session;
+  const words = state.sessionWords;
+  if (session === state.session) setInterim('');
+  commitTranscript(text, engineLabel);
+  if (session !== state.session) {
+    state.sessionWords = words; // the count belongs to the newer dictation
+    setPipCount(words);
+  }
 }
 
 /* ---------- Vocabulary visual editor ---------- */
@@ -592,7 +624,7 @@ function updateWhisperUi() {
     pill.dataset.kind = '';
     btn.disabled = true;
     btn.textContent = `Loading ${state.whisperProgress}%...`;
-    detail.textContent = 'Downloading whisper-base.en (cached after first run).';
+    detail.textContent = `Downloading ${whisperModelName()} (cached after first run).`;
     setPillProgress(state.whisperProgress, true);
   } else if (state.whisperState === 'error') {
     pill.textContent = 'Load failed';
@@ -604,7 +636,45 @@ function updateWhisperUi() {
     pill.dataset.kind = '';
     btn.disabled = false;
     btn.textContent = 'Download Whisper model';
+    detail.textContent = `Cached locally after first load (${whisperModelName()}).`;
   }
+}
+
+function whisperModelName() {
+  return state.whisperModel.split('/')[1];
+}
+
+function loadingNote() {
+  return state.whisperModel === WHISPER_MULTILINGUAL
+    ? `downloading the multilingual Whisper model ${state.whisperProgress}%`
+    : `Whisper warming ${state.whisperProgress}%`;
+}
+
+function warmingText() {
+  return state.whisperModel === WHISPER_MULTILINGUAL
+    ? `Downloading the multilingual Whisper model (${state.whisperProgress}%)`
+    : `Warming up local Whisper (${state.whisperProgress}%)`;
+}
+
+// English (and Auto, which this Whisper library cannot detect) stays on the English model.
+// Other languages need the multilingual one, loaded into a fresh worker.
+function syncWhisperModel() {
+  const lang = $('opt-language').value;
+  const model = lang === 'auto' || lang.startsWith('en') ? WHISPER_ENGLISH : WHISPER_MULTILINGUAL;
+  if (model === state.whisperModel) return;
+  state.whisperWorker?.terminate();
+  state.whisperWorker = null;
+  state.whisperModel = model;
+  state.whisperState = 'idle';
+  state.whisperDevice = null;
+  state.whisperProgress = 0;
+  setPillProgress(0, false);
+  updateWhisperUi();
+}
+
+// An error on the status line stays until the next press or settings change.
+function errorShown() {
+  return $('status-line').dataset.kind === 'error';
 }
 
 function ensureWhisperWorker() {
@@ -619,10 +689,11 @@ function ensureWhisperWorker() {
       }
       state.whisperState = 'loading';
       updateWhisperUi();
+      if (errorShown()) return;
       if (state.recording && state.activeEngineMode === 'browser-fallback') {
-        setStatus(`Listening (Browser Instant) - Whisper warming ${state.whisperProgress}%`, 'live');
+        setStatus(`Listening (Browser Instant) - ${loadingNote()}`, 'live');
       } else if (!state.recording && $('stt-engine').value === 'local-whisper') {
-        setStatus(`Warming up local Whisper (${state.whisperProgress}%)`, 'ready');
+        setStatus(warmingText(), 'ready');
       }
       return;
     }
@@ -632,7 +703,7 @@ function ensureWhisperWorker() {
       state.whisperDevice = msg.device || 'wasm';
       state.whisperProgress = 100;
       updateWhisperUi();
-      if (!state.recording && !state.busy) {
+      if (!state.recording && !state.busy && !errorShown()) {
         setStatus(idleStatusText(), 'ready');
       }
       return;
@@ -677,11 +748,13 @@ function ensureWhisperWorker() {
 
 function startWhisperWarmup() {
   if (state.whisperState === 'loading' || state.whisperState === 'ready') return;
+  const retrying = state.whisperState === 'error';
   state.whisperState = 'loading';
   state.whisperProgress = 2;
   updateWhisperUi();
+  if (retrying && !state.recording) setStatus(idleStatusText(), 'ready');
   const worker = ensureWhisperWorker();
-  worker.postMessage({ type: 'load' });
+  worker.postMessage({ type: 'load', model: state.whisperModel });
 }
 
 function pcm16ChunksToFloat32(chunks) {
@@ -702,12 +775,19 @@ function transcribeWithWhisper(float32Audio) {
     const worker = ensureWhisperWorker();
     const id = ++state.whisperSeq;
     state.whisperPending.set(id, { resolve, reject });
-    worker.postMessage({ type: 'transcribe', id, audio: float32Audio }, [float32Audio.buffer]);
+    const lang = $('opt-language').value.split('-')[0];
+    // The English model takes no language.
+    const language = state.whisperModel === WHISPER_MULTILINGUAL && lang !== 'auto' ? lang : undefined;
+    worker.postMessage(
+      { type: 'transcribe', id, audio: float32Audio, model: state.whisperModel, language },
+      [float32Audio.buffer],
+    );
   });
 }
 
 /* ---------- Microphone capture via AudioWorklet (16 kHz mono PCM) ---------- */
-async function startMicPcmCapture(onPcmFrame) {
+// Resolves false, with the microphone released, if the dictation ended while it was opening.
+async function startMicPcmCapture(session, onPcmFrame) {
   const stream = await navigator.mediaDevices.getUserMedia({
     audio: {
       channelCount: 1,
@@ -717,38 +797,55 @@ async function startMicPcmCapture(onPcmFrame) {
     },
   });
   let ctx;
-  try {
-    ctx = new AudioContext({ sampleRate: 16000 });
-  } catch {
-    ctx = new AudioContext();
-  }
-  await ctx.audioWorklet.addModule('./pcm-worklet.js');
-  const source = ctx.createMediaStreamSource(stream);
-  const worklet = new AudioWorkletNode(ctx, 'qd-pcm16-processor', {
-    processorOptions: { targetRate: 16000 },
-  });
-
-  state.mediaStream = stream;
-  state.audioCtx = ctx;
-  state.workletNode = worklet;
-  state.pcmChunks = [];
-  state.pcmBytes = 0;
-
-  worklet.port.onmessage = (event) => {
-    const { pcm, rms } = event.data;
-    const samples = new Int16Array(pcm);
-    state.pcmChunks.push(samples);
-    state.pcmBytes += samples.byteLength;
-    if (state.engine) state.engine.spansAdd(SpanCount.AudioBytesSent, samples.byteLength);
-    updateAudioLevel(rms);
-    if (onPcmFrame) onPcmFrame(samples);
+  const release = () => {
+    for (const track of stream.getTracks()) track.stop();
+    ctx?.close().catch(() => {});
   };
 
-  source.connect(worklet);
-  const silent = ctx.createGain();
-  silent.gain.value = 0;
-  worklet.connect(silent);
-  silent.connect(ctx.destination);
+  try {
+    if (!isLive(session)) {
+      release();
+      return false;
+    }
+    try {
+      ctx = new AudioContext({ sampleRate: 16000 });
+    } catch {
+      ctx = new AudioContext();
+    }
+    await ctx.audioWorklet.addModule('./pcm-worklet.js');
+    if (!isLive(session)) {
+      release();
+      return false;
+    }
+    const source = ctx.createMediaStreamSource(stream);
+    const worklet = new AudioWorkletNode(ctx, 'qd-pcm16-processor', {
+      processorOptions: { targetRate: 16000 },
+    });
+
+    state.mediaStream = stream;
+    state.audioCtx = ctx;
+    state.workletNode = worklet;
+
+    worklet.port.onmessage = (event) => {
+      if (!isLive(session)) return;
+      const { pcm, rms } = event.data;
+      const samples = new Int16Array(pcm);
+      state.pcmChunks.push(samples);
+      state.pcmBytes += samples.byteLength;
+      updateAudioLevel(rms);
+      if (onPcmFrame) onPcmFrame(samples);
+    };
+
+    source.connect(worklet);
+    const silent = ctx.createGain();
+    silent.gain.value = 0;
+    worklet.connect(silent);
+    silent.connect(ctx.destination);
+    return true;
+  } catch (err) {
+    release();
+    throw err;
+  }
 }
 
 function stopMicPcmCapture() {
@@ -772,7 +869,7 @@ function browserSpeechAvailable() {
   return Boolean(window.SpeechRecognition || window.webkitSpeechRecognition);
 }
 
-async function startBrowserStt(isFallback = false) {
+async function startBrowserStt(session, isFallback = false) {
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!SR) {
     return false;
@@ -784,33 +881,32 @@ async function startBrowserStt(isFallback = false) {
   const lang = $('opt-language').value;
   recognition.lang = lang && lang !== 'auto' ? lang : 'en-US';
 
-  state.epoch += 1;
-  state.engine.spansBegin(state.epoch, isFallback ? 'browser-fallback' : 'browser-speech');
-  state.engine.spansMark(SpanMark.Connected);
-
   recognition.onresult = (event) => {
     let interim = '';
     for (let i = event.resultIndex; i < event.results.length; i++) {
       const res = event.results[i];
       const text = res[0].transcript;
       if (res.isFinal) {
-        setInterim('');
-        commitTranscript(text, isFallback ? 'Browser Instant' : 'Browser');
+        deliverFinal(session, text, isFallback ? 'Browser Instant' : 'Browser');
       } else {
         interim += text;
       }
     }
+    if (!isLive(session)) return;
     setInterim(interim.trim());
     setPipCount(state.sessionWords + countWords(interim));
   };
 
   recognition.onerror = (event) => {
+    if (session !== state.session) return;
     if (event.error === 'no-speech' || event.error === 'aborted') return;
-    setStatus(`Speech recognition error: ${event.error}`, 'error');
+    const advice = SPEECH_BLOCKERS[event.error];
+    if (advice) stopSession(); // first, so its ready text does not replace the advice
+    setStatus(advice || `Speech recognition error: ${event.error}`, 'error');
   };
 
   recognition.onend = () => {
-    if (state.recording && (state.activeEngineMode === 'browser-stt' || state.activeEngineMode === 'browser-fallback')) {
+    if (isLive(session) && (state.activeEngineMode === 'browser-stt' || state.activeEngineMode === 'browser-fallback')) {
       try {
         recognition.start();
       } catch {
@@ -820,11 +916,17 @@ async function startBrowserStt(isFallback = false) {
   };
 
   state.recognition = recognition;
-  recognition.start();
+  try {
+    recognition.start();
+  } catch (err) {
+    state.recognition = null;
+    setStatus(`Speech recognition error: ${err.message}`, 'error');
+    return false;
+  }
 
   // Gently animate level ring while Browser SpeechRecognition owns the mic.
   try {
-    await startMicPcmCapture(null);
+    await startMicPcmCapture(session, null);
   } catch {
     // Still works without the decorative meter if mic was claimed exclusively.
   }
@@ -863,12 +965,14 @@ function startLivePreviewRecognition() {
       renderLivePreview();
     };
 
-    recognition.onerror = () => {
+    let blocked = false;
+    recognition.onerror = (event) => {
       // Non-fatal: Whisper PCM capture continues uninterrupted.
+      if (SPEECH_BLOCKERS[event.error]) blocked = true;
     };
 
     recognition.onend = () => {
-      if (token === state.livePreviewToken && state.recording && state.activeEngineMode === 'local-whisper') {
+      if (!blocked && token === state.livePreviewToken && state.recording && state.activeEngineMode === 'local-whisper') {
         try {
           recognition.start();
         } catch {
@@ -886,16 +990,13 @@ function startLivePreviewRecognition() {
   }
 }
 
-async function startDeepgramByok() {
+async function startDeepgramByok(session) {
   const key = $('byok-key').value.trim();
   if (!key) {
     setStatus('Open Settings to enter your Deepgram API key.', 'error');
     openSettings();
     return false;
   }
-
-  state.epoch += 1;
-  state.engine.spansBegin(state.epoch, 'deepgram-byok');
 
   const lang = $('opt-language').value;
   const params = new URLSearchParams({
@@ -904,26 +1005,41 @@ async function startDeepgramByok() {
     sample_rate: '16000',
     channels: '1',
     interim_results: 'true',
-    smart_format: 'false',
+    smart_format: 'true',
+    punctuate: 'true',
   });
   if (lang && lang !== 'auto') params.set('language', lang);
 
-  const ws = new WebSocket(`wss://api.deepgram.com/v1/listen?${params}`, ['token', key]);
+  let ws;
+  try {
+    ws = new WebSocket(`wss://api.deepgram.com/v1/listen?${params}`, ['token', key]);
+  } catch {
+    setStatus('Deepgram could not start. Check your API key in Settings.', 'error');
+    return false;
+  }
   ws.binaryType = 'arraybuffer';
   state.ws = ws;
+  setStatus('Connecting to Deepgram...', 'live');
+  let opened = false;
+  let failure = '';
 
   ws.onopen = async () => {
-    state.engine.spansMark(SpanMark.Connected);
+    opened = true;
+    if (!isLive(session)) {
+      ws.close();
+      return;
+    }
     setStatus('Listening...', 'live');
     try {
-      await startMicPcmCapture((samples) => {
+      await startMicPcmCapture(session, (samples) => {
         if (ws.readyState === WebSocket.OPEN) {
           ws.send(samples.buffer);
         }
       });
     } catch (err) {
-      setStatus(`Microphone error: ${err.message}`, 'error');
+      if (session !== state.session) return;
       stopSession();
+      setStatus(`Microphone error: ${err.message}`, 'error');
     }
   };
 
@@ -933,9 +1049,8 @@ async function startDeepgramByok() {
       const alt = msg.channel && msg.channel.alternatives && msg.channel.alternatives[0];
       if (!alt || !alt.transcript) return;
       if (msg.is_final) {
-        setInterim('');
-        commitTranscript(alt.transcript, 'Deepgram');
-      } else {
+        deliverFinal(session, alt.transcript, 'Deepgram');
+      } else if (isLive(session)) {
         setInterim(alt.transcript);
         setPipCount(state.sessionWords + countWords(alt.transcript));
       }
@@ -945,27 +1060,28 @@ async function startDeepgramByok() {
   };
 
   ws.onerror = () => {
-    setStatus('Deepgram connection failed. Check your API key in Settings.', 'error');
+    if (session !== state.session) return;
+    failure = opened
+      ? 'Deepgram connection lost.'
+      : 'Deepgram connection failed. Check your API key in Settings.';
+    setStatus(failure, 'error');
   };
 
   ws.onclose = () => {
-    if (state.recording && state.activeEngineMode === 'deepgram-byok') {
-      stopSession();
-    }
+    clearTimeout(ws.closeTimer);
+    if (!isLive(session)) return;
+    stopSession();
+    if (failure) setStatus(failure, 'error');
   };
 
   return true;
 }
 
-async function startPcmSession(providerTag) {
-  state.epoch += 1;
-  state.engine.spansBegin(state.epoch, providerTag);
-  state.engine.spansMark(SpanMark.Connected);
+async function startPcmSession(session) {
   try {
-    await startMicPcmCapture(null);
-    return true;
+    return await startMicPcmCapture(session, null);
   } catch (err) {
-    setStatus(`Microphone error: ${err.message}`, 'error');
+    if (session === state.session) setStatus(`Microphone error: ${err.message}`, 'error');
     return false;
   }
 }
@@ -975,6 +1091,7 @@ async function flushLocalWhisper() {
     clearLivePreview();
     renderOutput();
     setStatus(idleStatusText(), 'ready');
+    setPillVisual('idle', IDLE_LABEL);
     return;
   }
   state.busy = true;
@@ -1006,6 +1123,7 @@ async function flushOpenAi() {
   const key = $('byok-key').value.trim();
   if (!state.pcmChunks.length || !key) {
     setStatus(idleStatusText(), 'ready');
+    setPillVisual('idle', IDLE_LABEL);
     return;
   }
   state.busy = true;
@@ -1051,6 +1169,9 @@ async function startSession() {
 
   cancelSay();
   const chosen = $('stt-engine').value;
+  const session = ++state.session;
+  state.pcmChunks = [];
+  state.pcmBytes = 0;
   state.sessionWords = 0;
   state.recording = true;
   state.activeEngineMode = chosen;
@@ -1059,9 +1180,10 @@ async function startSession() {
   let ok = false;
 
   if (chosen === 'local-whisper') {
+    syncWhisperModel();
     if (state.whisperState === 'ready') {
-      ok = await startPcmSession('local-whisper');
-      if (ok) {
+      ok = await startPcmSession(session);
+      if (ok && isLive(session)) {
         startLivePreviewRecognition();
         setStatus('Listening...', 'live');
       }
@@ -1070,15 +1192,13 @@ async function startSession() {
       startWhisperWarmup();
       if (browserSpeechAvailable()) {
         state.activeEngineMode = 'browser-fallback';
-        ok = await startBrowserStt(true);
-        if (ok) {
-          setStatus(`Listening (Browser Instant) - Whisper warming ${state.whisperProgress}%`, 'live');
-        }
+        setStatus(`Listening (Browser Instant) - ${loadingNote()}`, 'live');
+        ok = await startBrowserStt(session, true);
       } else {
         // No SpeechRecognition (e.g. Firefox): capture PCM now and transcribe once Whisper finishes.
-        ok = await startPcmSession('local-whisper');
-        if (ok) {
-          setStatus(`Listening - Whisper loading (${state.whisperProgress}%)`, 'live');
+        ok = await startPcmSession(session);
+        if (ok && isLive(session)) {
+          setStatus(`Listening - ${loadingNote()}`, 'live');
         }
       }
     }
@@ -1087,11 +1207,11 @@ async function startSession() {
       setStatus('Browser Instant is not supported here. Switch to Local AI in Settings.', 'error');
       ok = false;
     } else {
-      ok = await startBrowserStt(false);
-      if (ok) setStatus('Listening...', 'live');
+      setStatus('Listening...', 'live');
+      ok = await startBrowserStt(session, false);
     }
   } else if (chosen === 'deepgram-byok') {
-    ok = await startDeepgramByok();
+    ok = await startDeepgramByok(session);
   } else if (chosen === 'openai-byok') {
     const key = $('byok-key').value.trim();
     if (!key) {
@@ -1099,12 +1219,12 @@ async function startSession() {
       openSettings();
       ok = false;
     } else {
-      ok = await startPcmSession('openai-byok');
-      if (ok) setStatus('Listening...', 'live');
+      ok = await startPcmSession(session);
+      if (ok && isLive(session)) setStatus('Listening...', 'live');
     }
   }
 
-  if (!ok) {
+  if (!ok && isLive(session)) {
     state.recording = false;
     state.activeEngineMode = null;
     setPillVisual('idle', IDLE_LABEL);
@@ -1117,11 +1237,6 @@ async function stopSession() {
   state.recording = false;
   state.activeEngineMode = null;
   setInterim('');
-
-  if (state.engine) {
-    state.engine.spansMark(SpanMark.KeyRelease);
-    state.engine.spansMark(SpanMark.SttTail);
-  }
 
   if (state.recognition) {
     state.livePreviewToken += 1;
@@ -1137,12 +1252,16 @@ async function stopSession() {
   if (state.ws) {
     const ws = state.ws;
     state.ws = null;
-    try {
-      ws.send(JSON.stringify({ type: 'CloseStream' }));
-    } catch {
-      // Ignore close race.
+    // Deepgram sends its last results after CloseStream and then closes the socket itself.
+    // A socket still connecting is closed when it opens.
+    if (ws.readyState === WebSocket.OPEN) {
+      try {
+        ws.send(JSON.stringify({ type: 'CloseStream' }));
+      } catch {
+        // Ignore close race.
+      }
+      ws.closeTimer = setTimeout(() => ws.close(), DEEPGRAM_CLOSE_WAIT_MS);
     }
-    ws.close();
   }
 
   stopMicPcmCapture();
@@ -1325,18 +1444,7 @@ async function runPolishPass() {
       setStatus(idleStatusText(), 'ready');
       return;
     }
-    try {
-      const parsed = JSON.parse(rawReply);
-      if (parsed.usage) {
-        state.engine.spansAdd(SpanCount.PolishTokensIn, parsed.usage.prompt_tokens || 0);
-        state.engine.spansAdd(SpanCount.PolishTokensOut, parsed.usage.completion_tokens || 0);
-      }
-    } catch {
-      // Handled by WASM parse_reply.
-    }
-
     const result = state.engine.polishApplyReply(original, rawReply);
-    state.engine.spansMark(SpanMark.PolishDone);
     if (!result.ok) {
       $('polish-status').textContent = `Rejected: ${result.error}`;
       setStatus(idleStatusText(), 'ready');
@@ -1366,8 +1474,22 @@ function isEditableTarget(target) {
   return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target.isContentEditable;
 }
 
+// Space belongs to a control reached by keyboard. After a mouse click it still dictates: focus
+// stays on the clicked button, and nobody means to press that again. The talk button is exempt.
+function ownsSpace(target, focusedByPointer) {
+  if (!target || target.id === 'talk-pill') return false;
+  if (isEditableTarget(target)) return true;
+  if (focusedByPointer) return false;
+  return Boolean(target.closest?.(
+    'a[href], button, summary, [role="button"], [tabindex]:not([tabindex="-1"]), lunarwerx-apps, lunarwerx-signin',
+  ));
+}
+
 function bindHotkeys() {
+  let focusedByPointer = false;
+  window.addEventListener('pointerdown', () => { focusedByPointer = true; }, { capture: true });
   window.addEventListener('keydown', (e) => {
+    if (e.key === 'Tab') focusedByPointer = false;
     if (e.key === 'Escape' && !$('settings-backdrop').hidden) {
       e.preventDefault();
       closeSettings();
@@ -1375,13 +1497,8 @@ function bindHotkeys() {
     }
     if (e.code !== 'Space') return;
     if (!$('settings-backdrop').hidden) return;
-    if (isEditableTarget(e.target)) return;
-    if (e.target && e.target.id === 'talk-pill') {
-      // Let space press-and-hold own the pill cleanly.
-      e.preventDefault();
-    } else {
-      e.preventDefault();
-    }
+    if (ownsSpace(e.target, focusedByPointer)) return;
+    e.preventDefault();
     if (e.repeat || state.spaceHeld) return;
     state.spaceHeld = true;
     if (!state.recording && !state.busy) {
@@ -1439,6 +1556,7 @@ async function init() {
     } else {
       state.vocab = state.defaultVocab.map((r) => ({ ...r }));
     }
+    state.vocabLoaded = true;
     renderVocab();
     $('wasm-meta').textContent = `Rust core loaded (${(engine.bytes / 1024).toFixed(0)} KB, ${engine.loadMs} ms)`;
     setStatus(idleStatusText(), 'ready');
@@ -1492,6 +1610,11 @@ async function init() {
   for (const id of ['opt-language', 'opt-auto-punct', 'opt-auto-space', 'opt-auto-newline', 'opt-voice-commands']) {
     $(id).addEventListener('change', saveSettings);
   }
+  $('opt-language').addEventListener('change', () => {
+    if (state.recording || state.busy) return;
+    syncWhisperModel();
+    updateEngineSettingsUi();
+  });
   $('whisper-preload-btn').addEventListener('click', startWhisperWarmup);
   $('polish-btn').addEventListener('click', runPolishPass);
 
@@ -1510,6 +1633,8 @@ async function init() {
     }
   });
   $('vocab-reset-btn').addEventListener('click', () => {
+    if (!state.vocabLoaded) return;
+    if (!window.confirm('Reset to the default replacements? Your own rules will be removed.')) return;
     state.vocab = state.defaultVocab.map((r) => ({ ...r }));
     saveSettings();
     renderVocab();
@@ -1517,12 +1642,14 @@ async function init() {
 
   // History controls
   $('history-clear-btn').addEventListener('click', () => {
+    if (!state.history.length || !window.confirm('Clear all saved dictations? This cannot be undone.')) return;
     state.history = [];
     saveHistory();
     renderHistory();
   });
 
   initSay();
+  syncWhisperModel();
   updateEngineSettingsUi();
   updateWhisperUi();
   bindHotkeys();

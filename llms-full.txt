@@ -50,8 +50,8 @@ Three options, managed entirely from Settings (install, select, cancel a downloa
 
 Model weights download on demand into Local AppData rather than shipping inside the
 installer. Downloads run in parallel where supported and are verified before use. The
-selected model prewarms in the background and stays ready; switching back to a cloud
-provider releases its RAM and VRAM.
+selected model prewarms in the background and by default unloads after 10 idle minutes;
+switching back to a cloud provider releases its RAM and VRAM.
 
 ## Every feature
 
@@ -61,7 +61,8 @@ provider releases its RAM and VRAM.
   user-changeable to any key
 - "Scratch that" voice correction: say it and the last bit of dictated text deletes itself
 - A custom fix-list / text-replacement table for words it commonly mishears
-- Per-app dictation profiles that switch automatically based on which app is focused
+- Per-app dictation profiles: add one for an app (Settings > Application, advanced), and
+  it switches on by itself when that app is focused
 - Multiple API keys per provider, load-balanced with automatic failover
 - Settings stored in one plain, human-readable settings.json file: back it up, put it in
   git, or copy it to a new machine
@@ -133,10 +134,14 @@ What OS does it support? Windows 10 and Windows 11, 64-bit only.
 
 Does it collect data or require an account? No QuickDictate account, and nothing you
 dictate is collected by QuickDictate. Audio goes only to the speech engine you chose (your
-own provider and key, Connections Dictation if you pick it, or nowhere with Local). The app
-makes one call of its own: a once-a-day update check, which carries the app version, your Windows version, language and licence type, and a random install ID, never your name, files or words,
-and which can be turned off. An anonymized usage rollup (totals and provider mix,
-no text) is off unless you opt in.
+own provider and key, Connections Dictation if you pick it, or nowhere with Local). On its
+own the app sends a once-a-day update check, which carries the app version, your Windows
+version, language and licence type, and a random install ID, never your name, files or
+words, and which can be turned off. It also sends a note that it started, and usage counts
+(totals, providers, which settings differ from their defaults, which for an on/off setting
+shows its value; never words or audio), which are on by default and switched off with one
+setting. It also checks once a day for a configuration update, and after an app update it
+fetches the release notes.
 
 Can I use multiple keys per provider? Yes, with automatic rotation and failover.
 
